@@ -1,5 +1,4 @@
 {
-    "monitor_directory": ".",
-    "logs_directory": "monitor_logs",
-    "hash_algorithm": "sha256"
+    "default_directory": ".",
+    "log_directory": "monitor_logs"
 }

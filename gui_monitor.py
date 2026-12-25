@@ -9,6 +9,7 @@ no extra dependencies.
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 import datetime
+import json
 import threading
 from pathlib import Path
 
@@ -196,6 +197,7 @@ class DirectoryMonitorGUI:
         self._status_default = "ГОТОВО"
 
         self.monitor = None
+        self._prefill_directory_from_config()
 
     # ------------------------------------------------------------------ ttk
     def _configure_ttk(self):
@@ -265,6 +267,8 @@ class DirectoryMonitorGUI:
         MirrorButton(actions, "⧗  История", self.view_history
                      ).pack(side=tk.LEFT, padx=(0, 8))
         MirrorButton(actions, "▤  Отчёт", self.generate_report
+                     ).pack(side=tk.LEFT, padx=(0, 24))
+        MirrorButton(actions, "⚙  Настройки", self.open_settings
                      ).pack(side=tk.LEFT)
 
         # ----- results panel
@@ -317,6 +321,102 @@ class DirectoryMonitorGUI:
         if directory:
             self.directory_var.set(directory)
             self.status.set(f"каталог: {directory}")
+
+    # ---------------------------------------------------------------- settings
+    @staticmethod
+    def _read_config():
+        try:
+            with open("config.json", encoding="utf-8") as f:
+                return json.load(f)
+        except (FileNotFoundError, ValueError):
+            return {}
+
+    def _save_config(self, cfg):
+        with open("config.json", "w", encoding="utf-8") as f:
+            json.dump(cfg, f, indent=4, ensure_ascii=False)
+
+    def _prefill_directory_from_config(self):
+        default_dir = str(self._read_config().get("default_directory") or "").strip()
+        if default_dir and not self.directory_var.get().strip():
+            self.directory_var.set(default_dir)
+
+    def open_settings(self):
+        """Dark settings dialog: default directory and logs folder name."""
+        cfg = self._read_config()
+
+        win = tk.Toplevel(self.root)
+        win.title("Настройки")
+        win.configure(bg=Colors.BG)
+        win.geometry("560x300")
+        win.resizable(False, False)
+        win.transient(self.root)
+        win.grab_set()
+
+        frame = tk.Frame(win, bg=Colors.BG)
+        frame.pack(fill=tk.BOTH, expand=True, padx=18, pady=16)
+        frame.columnconfigure(0, weight=1)
+
+        tk.Label(frame, text="КАТАЛОГ ПО УМОЛЧАНИЮ", font=F_SUB, bg=Colors.BG,
+                 fg=Colors.ACCENT_2, anchor="w").grid(
+            row=0, column=0, columnspan=2, sticky="w", pady=(0, 4))
+
+        dir_var = tk.StringVar(value=str(cfg.get("default_directory") or "."))
+        dir_entry = tk.Entry(frame, textvariable=dir_var, font=F_MONO,
+                             bg=Colors.PANEL_2, fg=Colors.TEXT,
+                             insertbackground=Colors.ACCENT, relief="flat",
+                             highlightthickness=1,
+                             highlightbackground=Colors.BORDER,
+                             highlightcolor=Colors.ACCENT)
+        dir_entry.grid(row=1, column=0, sticky="ew", padx=(0, 8), ipady=6)
+
+        def pick_default_dir():
+            directory = filedialog.askdirectory()
+            if directory:
+                dir_var.set(directory)
+
+        MirrorButton(frame, "⌕  Обзор", pick_default_dir).grid(
+            row=1, column=1, sticky="e")
+
+        tk.Label(frame, text="ПАПКА ДЛЯ СНИМКОВ И ОТЧЁТОВ (создаётся внутри каталога)",
+                 font=F_SUB, bg=Colors.BG, fg=Colors.ACCENT_2,
+                 anchor="w").grid(row=2, column=0, columnspan=2,
+                                 sticky="w", pady=(12, 4))
+
+        logs_var = tk.StringVar(value=str(cfg.get("log_directory")
+                                          or "monitor_logs"))
+        logs_entry = tk.Entry(frame, textvariable=logs_var, font=F_MONO,
+                              bg=Colors.PANEL_2, fg=Colors.TEXT,
+                              insertbackground=Colors.ACCENT, relief="flat",
+                              highlightthickness=1,
+                              highlightbackground=Colors.BORDER,
+                              highlightcolor=Colors.ACCENT)
+        logs_entry.grid(row=3, column=0, columnspan=2, sticky="ew", ipady=6)
+
+        tk.Label(frame, text="Каталог по умолчанию подставляется в поле \n"
+                             "при запуске программы.",
+                 font=F_SUB, bg=Colors.BG, fg=Colors.TEXT_DIM,
+                 anchor="w", justify=tk.LEFT).grid(
+            row=4, column=0, columnspan=2, sticky="w", pady=(10, 0))
+
+        btns = tk.Frame(win, bg=Colors.BG)
+        btns.pack(fill=tk.X, padx=18, pady=(0, 14))
+
+        def save():
+            cfg["default_directory"] = dir_var.get().strip() or "."
+            cfg["log_directory"] = logs_var.get().strip() or "monitor_logs"
+            try:
+                self._save_config(cfg)
+            except OSError as exc:
+                messagebox.showerror("Ошибка",
+                                     f"Не удалось сохранить config.json:\n{exc}")
+                return
+            win.destroy()
+            self.status.set("настройки сохранены")
+            self._log("⚙ Настройки сохранены в config.json", "added")
+
+        MirrorButton(btns, "✔  Сохранить", save).pack(side=tk.LEFT)
+        MirrorButton(btns, "✕  Отмена", win.destroy).pack(side=tk.LEFT,
+                                                           padx=(8, 0))
 
     def get_monitor_instance(self):
         directory_path = self.directory_var.get().strip()
