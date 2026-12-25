@@ -39,7 +39,19 @@
 
 ## Запуск
 
-### Графический интерфейс
+### Готовые .exe файлы (релиз v1.0.0)
+В [релизе](https://github.com/IgorShvets/ScanFolders/releases/tag/v1.0.0)
+выложены два файла — скачайте нужный:
+
+| Файл | Что это |
+|---|---|
+| `DirectoryMonitor-v1.0.0.exe` | 🖥 графический интерфейс — просто запустить, окно откроется |
+| `DirectoryMonitor-Console-v1.0.0.exe` | ⌨️ консольный режим — запустить, ввести каталог и работать через меню |
+
+Оба файла — standalone: Python установлен не нужен. Снимки и отчёты
+хранятся в папке `monitor_logs` рядом с мониторимым каталогом.
+
+### Графический интерфейс (из исходников)
 ```bash
 python gui_monitor.py
 # или
@@ -200,7 +212,21 @@ and detailed reports.
 
 ## Usage
 
-### Graphical interface
+### Ready-made .exe files (release v1.0.0)
+Two files are attached to the
+[release](https://github.com/IgorShvets/ScanFolders/releases/tag/v1.0.0)
+— download the one you need:
+
+| File | What it is |
+|---|---|
+| `DirectoryMonitor-v1.0.0.exe` | 🖥 graphical interface — just run it, the window opens |
+| `DirectoryMonitor-Console-v1.0.0.exe` | ⌨️ console mode — run it, enter a directory and use the menu |
+
+Both files are standalone: no Python installation required. Snapshots
+and reports are stored in the `monitor_logs` folder next to the
+monitored directory.
+
+### Graphical interface (from source)
 ```bash
 python gui_monitor.py
 # or
