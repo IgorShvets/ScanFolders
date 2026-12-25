@@ -27,7 +27,9 @@ def build_gui():
         "--onefile",           # Create single executable file
         "--windowed",          # No console window for GUI app
         "--name", "DirectoryMonitor",  # Executable name
-        "--icon", "icon.ico",   # Icon (optional)
+        "--icon", "icon.ico",   # Icon for the executable itself
+        # bundle the icon inside the exe so the window can use it too
+        "--add-data", f"icon.ico{os.pathsep}.",
         "gui_monitor.py"       # Main script
     ]
     

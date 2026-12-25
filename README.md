@@ -10,9 +10,9 @@
 
 | | |
 |---|---|
-| ![Главное окно](screenshots/main_window_scan_folder.bmp)<br>**Главное окно** · светлая тема / **Main window** · light theme | ![Настройки](screenshots/option_window.png)<br>**Настройки**: каталог, тема, язык, глубина истории / **Settings**: directory, theme, language, history depth |
-| ![История](screenshots/main_window_history.png)<br>**История сканирований** (кликабельно) / **Scan history** (clickable) | ![Сравнение](screenshots/main_window_compare.png)<br>**Выбор снимка для сравнения** / **Snapshot picker for comparison** |
-| ![Отчёт](screenshots/main_window_report.png)<br>**Отчёт**: хронология изменений / **Report**: change timeline | |
+| ![Главное окно](screenshots/главное%20окно%20сканирование%20каталога.png)<br>**Главное окно**: прогресс сканирования / **Main window**: scan progress | ![Настройки](screenshots/настройки%20приложения.png)<br>**Настройки**: каталог, тема, язык, глубина истории / **Settings**: directory, theme, language, history depth |
+| ![Каталоги](screenshots/список%20всех%20наблюдаемых%20каталогов.png)<br>**Каталоги**: список наблюдаемых каталогов / **Directories**: list of watched folders | ![История](screenshots/отчет%20об%20изменения%20каталога.png)<br>**История сканирований** (кликабельно) / **Scan history** (clickable) |
+| ![Сравнение](screenshots/окно%20сравнения%20выбор%20с%20какой%20датой%20сравнивать.png)<br>**Выбор снимка для сравнения** / **Snapshot picker for comparison** | ![Результаты](screenshots/результаты%20сравнения.png)<br>**Результаты сравнения** / **Comparison results** |
 
 ## Возможности
 
@@ -34,9 +34,15 @@
   сохраняет её в файл `monitor_logs/report_ГГГГ-ММ-ДД_ЧЧ-ММ-СС.txt`.
   Отчёт содержит хеш-суммы файлов (полные SHA-256).
 - **Обзор** — выбор каталога через стандартный диалог.
+- **📁 Каталоги** — список всех когда-либо сканировавшихся каталогов:
+  путь, вес, количество файлов и снимков; напротив каждого — кнопки
+  «открыть в проводнике», «изменить путь» и «удалить». Клик по каталогу
+  загружает его в главное окно.
 - **⚙ Настройки** — каталог по умолчанию, имя папки для снимков,
   выбор темы оформления (Чёрное зеркало, Белая, Бежевая, Тёплый закат)
   и языка интерфейса; сохраняется в `config.json` и применяется сразу.
+- **Подсказки кнопок** — у каждой кнопки есть всплывающая подсказка
+  с кратким описанием действия.
 - **Глубина хранения отчётов** — сколько снимков держать в истории;
   после этого количества самые старые удаляются автоматически.
 - **🌐 Язык интерфейса** — 4 языка на выбор: Русский (по умолчанию),
@@ -136,12 +142,29 @@ python build_gui.py
 
 ## Хранилище
 
-Снимки и отчёты хранятся в папке `monitor_logs` внутри мониторимого
-каталога:
+Место хранения снимков и отчётов выбирается в настройках (параметр
+`log_directory` в `config.json`):
+
+| Значение | Где хранятся снимки |
+|---|---|
+| `monitor_logs` (имя папки) | внутри мониторимого каталога |
+| `@app` | рядом с программой: `monitor_logs/<имя_каталога>_<хеш>/` |
+| абсолютный путь | `<путь>/<имя_каталога>_<хеш>/` |
+
+При хранении рядом с программой или в своём каталоге для каждого
+сканируемого каталога создаётся отдельная подпапка `имя_<хеш>` —
+снимки разных каталогов никогда не смешиваются, и при открытии каталога
+кнопкой «Обзор» сразу подгружается его собственная история.
+
+По умолчанию — рядом с программой: `monitor_logs/<имя_каталога>_<хеш>/`. Файлы:
 
 - `state_ГГГГ-ММ-ДД_ЧЧ-ММ-СС.json` — снимок состояния:
   время, список всех файлов, их размер, время изменения и SHA-256 хеш;
 - `report_ГГГГ-ММ-ДД_ЧЧ-ММ-СС.txt` — текстовый отчёт об изменениях.
+
+> **Исключение папки логов:** файлы внутри `monitor_logs` не участвуют
+> в сканировании и сравнениях — программа никогда не считает собственные
+> снимки «изменёнными файлами» каталога.
 
 ## Файлы проекта
 
@@ -160,7 +183,7 @@ python build_gui.py
 ## Тесты
 
 Весь код покрыт тестами — только стандартный `unittest`, без внешних
-зависимостей (57 тестов):
+зависимостей (84 теста):
 
 ```bash
 python test.py            # все тесты
@@ -218,9 +241,15 @@ and detailed reports.
 - **Report** — builds a full change timeline across all snapshots and
   saves it to `monitor_logs/report_YYYY-MM-DD_HH-MM-SS.txt`. The report
   includes file checksums (full SHA-256).
+- **📁 Directories** — a list of every folder ever scanned:
+  path, size, file count and snapshot count; each entry has
+  «open in explorer», «change path» and «delete» buttons. Clicking a
+  folder loads it into the main window.
 - **⚙ Settings** — default directory, snapshots folder, theme
   (Black Mirror, White, Beige, Warm Sunset) and UI language;
   saved to `config.json` and applied immediately.
+- **Button tooltips** — every button has a hover tooltip describing
+  what it does.
 - **Report retention depth** — how many snapshots to keep in history;
   once exceeded, the oldest ones are removed automatically.
 - **🌐 UI language** — 4 languages: Русский (default), English,
@@ -310,8 +339,9 @@ The built file appears in the `dist` folder.
 ```
 
 - `default_directory` — the folder pre-filled by default;
-- `log_directory` — folder for snapshots (created inside the monitored
-  directory);
+- `log_directory` — where snapshots are stored: folder name (inside
+  the monitored directory), `@app` (next to the program), or an
+  absolute path (see Storage below);
 - `theme` — color theme;
 - `language` — UI language: `ru`, `en`, `es`, `zh`;
 - `max_history` — retention depth: maximum number of snapshots
@@ -320,17 +350,34 @@ The built file appears in the `dist` folder.
 
 ## Storage
 
-Snapshots and reports are stored in the `monitor_logs` folder inside
-the monitored directory:
+The snapshot storage location is chosen in Settings (`log_directory`
+in `config.json`):
+
+| Value | Where snapshots are stored |
+|---|---|
+| `monitor_logs` (folder name) | inside the monitored directory |
+| `@app` | next to the program: `monitor_logs/<folder_name>_<hash>/` |
+| absolute path | `<path>/<folder_name>_<hash>/` |
+
+When storing next to the program or in a custom directory, a separate
+`name_<hash>` subfolder is created for each scanned directory — snapshots
+of different directories never mix, and opening a folder via the Browse
+button immediately loads its own history.
+
+Default — next to the program: `monitor_logs/<folder_name>_<hash>/`. Files:
 
 - `state_YYYY-MM-DD_HH-MM-SS.json` — state snapshot: timestamp, list
   of all files with size, modification time and SHA-256 hash;
 - `report_YYYY-MM-DD_HH-MM-SS.txt` — text report of changes.
 
+> **Log folder exclusion:** files inside `monitor_logs` are not scanned
+> or compared — the program never counts its own snapshots as "modified
+> files" of the monitored directory.
+
 ## Tests
 
 The entire codebase is covered by tests — pure `unittest`, no external
-dependencies (57 tests):
+dependencies (84 tests):
 
 ```bash
 python test.py            # all tests

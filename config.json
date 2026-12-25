@@ -1,6 +1,22 @@
 {
-    "default_directory": ".",
-    "log_directory": "monitor_logs",
+    "last_directory": "C:/Users/starr/Downloads",
+    "scanned_directories": {
+        "C:\\Users\\starr\\Downloads": {
+            "path": "C:\\Users\\starr\\Downloads",
+            "scans": 12,
+            "files": 960,
+            "bytes": 42789242253,
+            "last_scan": "2026-12-26T02:43:33.907620"
+        },
+        "C:\\Users\\starr\\Downloads\\test_data": {
+            "path": "C:\\Users\\starr\\Downloads\\test_data",
+            "scans": 1,
+            "files": 80,
+            "bytes": 756721,
+            "last_scan": "2026-12-26T02:22:27.522256"
+        }
+    },
+    "log_directory": "@app",
     "theme": "Белая",
     "language": "ru",
     "max_history": 100

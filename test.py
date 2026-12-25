@@ -154,8 +154,10 @@ class TestMonitorConfig(TmpCwdTestCase):
     def test_defaults_without_config(self):
         m = DirectoryMonitor()
         self.assertEqual(m.max_history, 100)
-        self.assertEqual(str(m.log_directory),
-                         str(Path(".") / "monitor_logs"))
+        # по умолчанию снимки хранятся рядом с программой (@app)
+        self.assertEqual(m.log_directory.parent,
+                         Path(__file__).resolve().parent / "monitor_logs")
+        self.assertTrue(m.log_directory.is_dir())
 
     def test_values_from_config(self):
         self.write_config({"default_directory": "watched",
@@ -190,6 +192,117 @@ class TestMonitorConfig(TmpCwdTestCase):
         m = DirectoryMonitor(str(watched))
         self.assertTrue(m.log_directory.is_dir())
 
+    def test_storage_app_token_resolves_next_to_module(self):
+        watched = Path(".") / "watched"
+        watched.mkdir()
+        self.write_config({"log_directory": "@app"})
+        m = DirectoryMonitor(str(watched))
+        base = Path(__file__).resolve().parent / "monitor_logs"
+        self.assertEqual(m.log_directory.parent, base)
+        # внутри — отдельная папка с именем каталога и хэшем пути
+        self.assertTrue(m.log_directory.name.startswith("watched_"))
+        self.assertTrue(m.log_directory.is_dir())
+
+    def test_storage_absolute_path_gets_own_subfolder(self):
+        watched = Path(".") / "watched"
+        watched.mkdir()
+        custom = (Path(".") / "custom_logs").resolve()
+        self.write_config({"log_directory": str(custom)})
+        m = DirectoryMonitor(str(watched))
+        self.assertEqual(m.log_directory.parent, custom)
+        self.assertTrue(m.log_directory.name.startswith("watched_"))
+        self.assertTrue(m.log_directory.is_dir())
+
+    def test_snapshots_of_different_directories_do_not_mix(self):
+        """Разным сканируемым каталогам — разные папки снимков."""
+        self.write_config({"log_directory": "@app"})
+        dir_a = Path(".") / "a"
+        dir_b = Path(".") / "b"
+        dir_a.mkdir()
+        dir_b.mkdir()
+        (dir_a / "f.txt").write_bytes(b"1")
+        (dir_b / "g.txt").write_bytes(b"2")
+        ma = DirectoryMonitor(str(dir_a))
+        mb = DirectoryMonitor(str(dir_b))
+        self.assertNotEqual(ma.log_directory, mb.log_directory)
+        ma.save_state()
+        self.assertEqual(len(ma.get_log_files()), 1)
+        # у второго каталога своей истории ещё нет
+        self.assertEqual(len(mb.get_log_files()), 0)
+
+    def test_same_leaf_name_different_parents_stay_apart(self):
+        """Одинаковые имена каталогов в разных местах не смешиваются."""
+        self.write_config({"log_directory": "@app"})
+        dir_1 = Path(".") / "work_1" / "data"
+        dir_2 = Path(".") / "work_2" / "data"
+        dir_1.mkdir(parents=True)
+        dir_2.mkdir(parents=True)
+        m1 = DirectoryMonitor(str(dir_1))
+        m2 = DirectoryMonitor(str(dir_2))
+        self.assertNotEqual(m1.log_directory, m2.log_directory)
+
+    def test_storage_relative_name_goes_inside_watched(self):
+        watched = Path(".") / "watched"
+        watched.mkdir()
+        self.write_config({"log_directory": "my_logs"})
+        m = DirectoryMonitor(str(watched))
+        self.assertEqual(m.log_directory, watched / "my_logs")
+
+    # -------------------------------------------------- реестр каталогов
+    def test_save_state_registers_directory_in_config(self):
+        watched = Path(".") / "reg_dir"
+        watched.mkdir()
+        (watched / "a.txt").write_bytes(b"12345")
+        m = DirectoryMonitor(str(watched))
+        m.save_state()
+        entries = file_monitor.get_scanned_directories()
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0]["path"], str(watched.resolve()))
+        self.assertEqual(entries[0]["scans"], 1)
+        self.assertEqual(entries[0]["files"], 1)
+        self.assertEqual(entries[0]["bytes"], 5)
+        m.save_state()
+        entries = file_monitor.get_scanned_directories()
+        self.assertEqual(entries[0]["scans"], 2)
+
+    def test_rename_and_unregister_registry(self):
+        old = Path(".") / "old_name"
+        old.mkdir()
+        file_monitor.register_scanned_directory(str(old), 3, 30)
+        self.assertEqual(len(file_monitor.get_scanned_directories()), 1)
+        new = Path(".") / "new_name"
+        new.mkdir()
+        self.assertTrue(file_monitor.rename_scanned_directory(str(old),
+                                                             str(new)))
+        entries = file_monitor.get_scanned_directories()
+        self.assertEqual(entries[0]["path"], str(new.resolve()))
+        self.assertEqual(entries[0]["files"], 3)
+        self.assertTrue(file_monitor.unregister_scanned_directory(str(new)))
+        self.assertEqual(file_monitor.get_scanned_directories(), [])
+
+    def test_registry_preserves_other_config_keys(self):
+        self.write_config({"theme": "Белая", "max_history": 7})
+        watched = Path(".") / "keep_cfg"
+        watched.mkdir()
+        file_monitor.register_scanned_directory(str(watched), 0, 0)
+        cfg = file_monitor._read_config_file()
+        self.assertEqual(cfg["theme"], "Белая")
+        self.assertEqual(cfg["max_history"], 7)
+        self.assertIn(str(watched.resolve()), cfg["scanned_directories"])
+
+    def test_storage_app_token_not_counted_in_scan(self):
+        """@app-хранилище вне сканируемого каталога: исключение не прячет
+        чужие файлы, но и снимки туда не попадают в состояние."""
+        watched = Path(".") / "watched"
+        watched.mkdir()
+        (watched / "a.txt").write_bytes(b"abc")
+        self.write_config({"log_directory": "@app"})
+        m = DirectoryMonitor(str(watched))
+        m.save_state()
+        state = m.get_directory_state()
+        self.assertEqual(list(state["files"].keys()),
+                         [os.path.join("a.txt")])
+
 
 class TestDirectoryState(TmpCwdTestCase):
 
@@ -211,6 +324,35 @@ class TestDirectoryState(TmpCwdTestCase):
         self.assertEqual(state["files"][a_rel]["hash"], ABC_SHA256)
         self.assertEqual(state["files"][a_rel]["size"], 3)
         self.assertIn("modified_time", state["files"][a_rel])
+
+    def test_own_log_files_excluded_from_state(self):
+        """Снимки программы не должны считаться изменёнными файлами."""
+        watched = Path(".") / "watched"
+        watched.mkdir()
+        self.write_config({"log_directory": "monitor_logs"})
+        (watched / "a.txt").write_bytes(b"abc")
+        m = DirectoryMonitor(str(watched))
+        # создаём несколько снимков — они лягут в watched/monitor_logs
+        m.save_state()
+        m.save_state()
+        state = m.get_directory_state()
+        self.assertEqual(list(state["files"].keys()),
+                         [os.path.join("a.txt")],
+                         "monitor_logs попал в состояние каталога")
+
+    def test_log_dir_outside_watched_not_excluded(self):
+        """Если папка логов вне мониторимого каталога — ничего не прячется."""
+        watched = Path(".") / "watched"
+        watched.mkdir()
+        outside = Path(".") / "outside_logs"
+        outside.mkdir()
+        (watched / "a.txt").write_bytes(b"abc")
+        m = DirectoryMonitor(str(watched))
+        # подменяем папку логов на внешнюю
+        m.log_directory = outside.resolve()
+        state = m.get_directory_state()
+        self.assertEqual(list(state["files"].keys()),
+                         [os.path.join("a.txt")])
 
     def test_progress_callback(self):
         watched = Path(".") / "watched"
@@ -475,6 +617,7 @@ class TestAutoMonitor(TmpCwdTestCase):
     def test_auto_monitor_saves_state_then_stops(self):
         watched = Path(".") / "watched"
         watched.mkdir()
+        self.write_config({"log_directory": "monitor_logs"})
         # имитируем Ctrl+C после первого прохода
         with mock.patch("time.sleep", side_effect=KeyboardInterrupt):
             buf = io.StringIO()
@@ -508,6 +651,35 @@ class TestGuiHelpers(TmpCwdTestCase):
             for attr, value in palette.items():
                 self.assertEqual(getattr(Colors, attr), value,
                                  f"{name}.{attr}")
+
+    def test_app_icon_path_finds_icon(self):
+        # icon.ico лежит рядом с gui_monitor.py — путь должен находиться
+        path = gui_monitor.app_icon_path()
+        self.assertIsNotNone(path)
+        self.assertTrue(Path(path).is_file())
+
+    def test_set_window_icon_does_not_crash_without_icon(self):
+        # даже без иконки функция не должна падать
+        import tkinter as _tk
+        win = _tk.Tk()
+        try:
+            saved = gui_monitor.app_icon_path
+            try:
+                gui_monitor.app_icon_path = lambda: None
+                gui_monitor.set_window_icon(win)
+            finally:
+                gui_monitor.app_icon_path = saved
+        finally:
+            win.destroy()
+
+    def test_set_window_icon_with_real_icon(self):
+        # с настоящей иконкой тоже не падает и не ломает окно
+        import tkinter as _tk
+        win = _tk.Tk()
+        try:
+            gui_monitor.set_window_icon(win)
+        finally:
+            win.destroy()
 
     def test_apply_theme_unknown_falls_back(self):
         gui_monitor.apply_theme("фиолетовый хакер")
@@ -645,6 +817,216 @@ class TestGuiSmoke(unittest.TestCase):
         self.root.update()
         self.root.destroy.__self__  # smoke: объект жив
 
+    def test_dirs_window_lists_scanned_directories(self):
+        watched = Path(".") / "dirs_win"
+        watched.mkdir()
+        file_monitor.register_scanned_directory(str(watched), 2, 2048)
+        app = DirectoryMonitorGUI(self.root)
+        self.root.update()
+        app.open_dirs_window()
+        self.root.update()
+        win = getattr(app, "_dirs_window", None)
+        self.assertIsNotNone(win)
+        self.assertTrue(win.winfo_exists())
+        # строка каталога отрисована
+        labels = self.find_widgets(app._dirs_window, self.tk.Label)
+        texts = " ".join(str(l.cget("text")) for l in labels)
+        self.assertIn("dirs_win", texts)
+        win.destroy()
+
+    def test_dirs_row_click_loads_directory(self):
+        # клик по строке каталога загружает его в программу,
+        # окно каталогов закрывается, история подгружается
+        watched = Path(".") / "dirs_click"
+        watched.mkdir()
+        (watched / "a.txt").write_text("1", encoding="utf-8")
+        file_monitor.register_scanned_directory(str(watched), 1, 1)
+        app = DirectoryMonitorGUI(self.root)
+        self.root.update()
+        app.open_dirs_window()
+        self.root.update()
+        win = app._dirs_window
+        self.assertTrue(win.winfo_exists())
+        # находим кликабельную строку и «щёлкаем» по ней
+        labels = [l for l in self.find_widgets(win, self.tk.Label)
+                  if "dirs_click" in str(l.cget("text"))]
+        self.assertTrue(labels)
+        labels[0].event_generate("<Button-1>")
+        self.root.update()
+        # каталог загружен, окно закрыто, статус обновлён
+        self.assertEqual(Path(app.directory_var.get()).resolve(),
+                         watched.resolve())
+        self.assertFalse(win.winfo_exists())
+        self.assertIsNone(getattr(app, "_dirs_window", None))
+
+    def test_change_dir_path_refreshes_dirs_window(self):
+        # смена пути через ✎ должна обновлять список сразу,
+        # без закрытия и повторного открытия окна
+        watched = Path(".") / "dirs_ren_src"
+        watched.mkdir()
+        file_monitor.register_scanned_directory(str(watched), 1, 1)
+        new_dir = Path(".") / "dirs_ren_dst"
+        new_dir.mkdir()
+        app = DirectoryMonitorGUI(self.root)
+        self.root.update()
+        app.open_dirs_window()
+        self.root.update()
+        win = app._dirs_window
+
+        import tkinter.filedialog as fd
+        real_ask = fd.askdirectory
+        fd.askdirectory = lambda *a, **k: str(new_dir)
+        try:
+            app._change_dir_path(str(watched))
+        finally:
+            fd.askdirectory = real_ask
+        self.root.update()
+        # список обновился: старый путь исчез, новый появился
+        texts = " ".join(str(l.cget("text"))
+                         for l in self.find_widgets(win, self.tk.Label))
+        self.assertNotIn("dirs_ren_src", texts)
+        self.assertIn("dirs_ren_dst", texts)
+        self.assertTrue(win.winfo_exists())
+        win.destroy()
+
+    def test_remove_dir_entry_refreshes_dirs_window(self):
+        # удаление каталога через 🗑 должно убирать строку сразу
+        watched = Path(".") / "dirs_del_me"
+        watched.mkdir()
+        file_monitor.register_scanned_directory(str(watched), 1, 1)
+        app = DirectoryMonitorGUI(self.root)
+        self.root.update()
+        app.open_dirs_window()
+        self.root.update()
+        win = app._dirs_window
+
+        from tkinter import messagebox as mb
+        real_yesno = mb.askyesno
+        mb.askyesno = lambda *a, **k: True
+        try:
+            app._remove_dir_entry(str(watched))
+        finally:
+            mb.askyesno = real_yesno
+        self.root.update()
+        texts = " ".join(str(l.cget("text"))
+                         for l in self.find_widgets(win, self.tk.Label))
+        self.assertNotIn("dirs_del_me", texts)
+        self.assertTrue(win.winfo_exists())
+        win.destroy()
+
+    def test_dirs_window_shows_storage_location(self):
+        watched = Path(".") / "dirs_store"
+        watched.mkdir()
+        file_monitor._write_config_file({"log_directory": "@app"})
+        file_monitor.register_scanned_directory(str(watched), 2, 2048)
+        app = DirectoryMonitorGUI(self.root)
+        self.root.update()
+        app.open_dirs_window()
+        self.root.update()
+
+        def row_texts():
+            labels = self.find_widgets(app._dirs_window, self.tk.Label)
+            return " ".join(str(l.cget("text")) for l in labels)
+
+        # @app → «рядом с программой»
+        self.assertIn(t("storage_where_beside"), row_texts())
+        # смена вида хранения в конфиге → строка обновляется на лету
+        cfg = file_monitor._read_config_file()
+        cfg["log_directory"] = "monitor_logs"
+        file_monitor._write_config_file(cfg)
+        app._refresh_dirs_window()
+        self.root.update()
+        self.assertIn(t("storage_where_in"), row_texts())
+        app._dirs_window.destroy()
+
+    def test_human_size_formats_bytes(self):
+        self.assertEqual(DirectoryMonitorGUI._human_size(512), "512 Б")
+        self.assertEqual(DirectoryMonitorGUI._human_size(2048), "2.0 КБ")
+        self.assertEqual(DirectoryMonitorGUI._human_size(5 * 1024 ** 2),
+                         "5.0 МБ")
+
+    def test_scan_animation_line_in_output(self):
+        app = DirectoryMonitorGUI(self.root)
+        self.root.update()
+        app._start_scan_animation()
+        app._scan_percent = 50
+        app._animate_scan_step()
+        self.root.update()
+        content = app.output_text.get("1.0", "end")
+        self.assertIn("█", content)
+        self.assertIn("50%", content)
+        # каждый кадр обновляет строку на месте — она всегда одна
+        app._animate_scan_step()
+        self.root.update()
+        self.assertEqual(len(app.output_text.tag_ranges("scan_anim")), 2)
+        app._stop_scan_animation()
+        self.assertEqual(len(app.output_text.tag_ranges("scan_anim")), 0)
+        self.assertFalse(app._scan_anim_active)
+
+    def test_startup_loads_remembered_directory_history(self):
+        # сохраняем снимок для каталога и запоминаем его в конфиге.
+        # конфиг пишем заранее: предыдущие тесты класса могли оставить
+        # свой log_directory в config.json общего temp-CWD
+        watched = Path(".") / "watched_boot"
+        watched.mkdir()
+        with open("config.json", "w", encoding="utf-8") as f:
+            json.dump({"last_directory": str(watched.resolve())}, f)
+        m = DirectoryMonitor(str(watched))
+        m.save_state()
+        # при запуске GUI история этого каталога уже загружена
+        app = DirectoryMonitorGUI(self.root)
+        self.root.update()
+        self.assertIn("state_", app.output_text.get("1.0", "end"))
+
+    def test_browse_autoloads_directory_history(self):
+        # подготовим пару снимков для каталога watched
+        watched = Path(".") / "watched"
+        watched.mkdir()
+        m = DirectoryMonitor(str(watched))
+        m.save_state()
+        self.assertEqual(len(m.get_log_files()), 1)
+
+        app = DirectoryMonitorGUI(self.root)
+        self.root.update()
+        # подменяем диалог выбора каталога
+        original = gui_monitor.filedialog.askdirectory
+        gui_monitor.filedialog.askdirectory = lambda: str(watched)
+        try:
+            app.browse_directory()
+            self.root.update()
+        finally:
+            gui_monitor.filedialog.askdirectory = original
+        # история этого каталога сразу показана
+        self.assertIn("state_", app.output_text.get("1.0", "end"))
+
+    def test_changing_directory_clears_info_panel(self):
+        app = DirectoryMonitorGUI(self.root)
+        self.root.update()
+        app._log("старые данные", "dim")
+        self.assertNotEqual(app.output_text.get("1.0", "end").strip(), "")
+        # смена пути в поле ввода очищает информационную панель
+        app.directory_var.set("new_dir")
+        self.root.update()
+        self.assertEqual(app.output_text.get("1.0", "end").strip(), "")
+
+    def test_last_directory_remembered_and_prefilled(self):
+        app = DirectoryMonitorGUI(self.root)
+        self.root.update()
+        app._remember_last_directory(str(Path("watched_last")))
+        self.root.update()
+        with open("config.json", encoding="utf-8") as f:
+            cfg = json.load(f)
+        self.assertEqual(cfg["last_directory"], "watched_last")
+        # пустой путь не перезаписывает сохранённый
+        app._remember_last_directory("   ")
+        with open("config.json", encoding="utf-8") as f:
+            cfg = json.load(f)
+        self.assertEqual(cfg["last_directory"], "watched_last")
+        # при следующем запуске каталог подставляется в поле
+        app2 = DirectoryMonitorGUI(self.root)
+        self.root.update()
+        self.assertEqual(app2.directory_var.get(), "watched_last")
+
     def test_settings_dialog_saves_config(self):
         app = DirectoryMonitorGUI(self.root)
         self.root.update()
@@ -685,6 +1067,37 @@ class TestGuiSmoke(unittest.TestCase):
         self.assertEqual(btn.cget("bg"), base_bg)
         # кнопка без команды не падает
         MirrorButton(self.root, "тихая", None)._on_click(None)
+
+    def test_button_tooltip_show_and_hide(self):
+        btn = MirrorButton(self.root, "кнопка", None, tip="подсказка")
+        self.assertEqual(btn._tip_text, "подсказка")
+        self.assertIsNotNone(btn._tooltip)
+        # показ по наведению: Тултип появляется и прячется
+        btn._tooltip._show()
+        self.root.update()
+        self.assertIsNotNone(btn._tip_top)
+        btn._tooltip._hide()
+        self.root.update()
+        self.assertIsNone(btn._tip_top)
+        # повторный показ/скрытие не падает
+        btn._tooltip._hide()
+        # у кнопки без подсказки тултипа нет
+        plain = MirrorButton(self.root, "обычная", None)
+        self.assertIsNone(plain._tooltip)
+        self.assertEqual(plain._tip_text, "")
+
+    def test_main_window_buttons_have_tooltips(self):
+        app = DirectoryMonitorGUI(self.root)
+        self.root.update()
+        main_texts = {t("btn_browse"), t("btn_scan"), t("btn_compare"),
+                      t("btn_history"), t("btn_report"), t("btn_dirs"),
+                      t("btn_settings")}
+        buttons = [b for b in self.find_widgets(self.root, MirrorButton)
+                   if b.cget("text") in main_texts]
+        self.assertGreaterEqual(len(buttons), len(main_texts))
+        # у каждой кнопки главного окна есть подсказка
+        missing = [b.cget("text") for b in buttons if not b._tip_text]
+        self.assertEqual(missing, [])
 
     def test_status_bar_set_and_progress(self):
         bar = NeonStatusBar(self.root)

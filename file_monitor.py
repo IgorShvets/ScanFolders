@@ -1,8 +1,143 @@
 import os
+import re
+import sys
 import hashlib
 import json
 import datetime
 from pathlib import Path
+
+# --------------------------------------------------------------------------
+# Registry of scanned directories (stored in config.json)
+# --------------------------------------------------------------------------
+def _read_config_file():
+    try:
+        with open('config.json', encoding='utf-8') as f:
+            cfg = json.load(f)
+        return cfg if isinstance(cfg, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_config_file(cfg):
+    try:
+        with open('config.json', 'w', encoding='utf-8') as f:
+            json.dump(cfg, f, indent=4, ensure_ascii=False)
+    except OSError as e:
+        print(f"Error writing config: {e}")
+
+
+def safe_name_for(path):
+    """Filesystem-safe unique folder name for a directory path."""
+    resolved = Path(path).resolve()
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", resolved.name)
+    name = name.strip().rstrip(". ")
+    if not name:
+        name = "root"
+    digest = hashlib.sha1(str(resolved).lower().encode("utf-8"))
+    return f"{name}_{digest.hexdigest()[:8]}"
+
+
+def resolve_log_dir(log_dir, directory_path):
+    """Resolve the snapshot storage location for a directory path.
+
+    ``log_dir`` follows the same rules as the ``log_directory`` config
+    value: a relative name goes inside the monitored directory, ``@app``
+    resolves next to the program, an absolute path is used as the base —
+    with a per-directory subfolder for the latter two.
+    """
+    value = str(log_dir or "").strip()
+    if not value:
+        value = "@app"
+    if value.lower() == "@app":
+        if getattr(sys, "frozen", False):
+            base = Path(sys.executable).resolve().parent
+        else:
+            base = Path(__file__).resolve().parent
+        return base / "monitor_logs" / safe_name_for(directory_path)
+    candidate = Path(value)
+    if candidate.is_absolute():
+        return candidate / safe_name_for(directory_path)
+    return Path(directory_path) / value
+
+
+def log_dir_for(directory_path):
+    """Snapshot folder for a directory, using the current config."""
+    cfg = _read_config_file()
+    return resolve_log_dir(cfg.get('log_directory', '@app'),
+                           directory_path)
+
+
+def register_scanned_directory(path, files_count, bytes_total):
+    """Remember (or update) a scanned directory in config.json."""
+    key = str(Path(path).resolve())
+    cfg = _read_config_file()
+    entries = cfg.get('scanned_directories')
+    if not isinstance(entries, dict):
+        entries = {}
+    entry = entries.get(key)
+    if not isinstance(entry, dict):
+        entry = {}
+    entry['path'] = key
+    entry['scans'] = int(entry.get('scans', 0)) + 1
+    entry['files'] = int(files_count)
+    entry['bytes'] = int(bytes_total)
+    entry['last_scan'] = datetime.datetime.now().isoformat()
+    entries[key] = entry
+    cfg['scanned_directories'] = entries
+    _write_config_file(cfg)
+
+
+def get_scanned_directories():
+    """All remembered directories, newest scan first."""
+    cfg = _read_config_file()
+    entries = cfg.get('scanned_directories')
+    if not isinstance(entries, dict):
+        return []
+    result = []
+    for key, entry in entries.items():
+        if not isinstance(entry, dict):
+            continue
+        result.append({
+            'path': str(entry.get('path', key)),
+            'scans': int(entry.get('scans', 0)),
+            'files': int(entry.get('files', 0)),
+            'bytes': int(entry.get('bytes', 0)),
+            'last_scan': str(entry.get('last_scan', '')),
+        })
+    result.sort(key=lambda e: e['last_scan'], reverse=True)
+    return result
+
+
+def rename_scanned_directory(old_path, new_path):
+    """Move a registry entry to a new path; returns True on change."""
+    old_key = str(Path(old_path).resolve())
+    new_key = str(Path(new_path).resolve())
+    if old_key == new_key:
+        return False
+    cfg = _read_config_file()
+    entries = cfg.get('scanned_directories')
+    if not isinstance(entries, dict) or old_key not in entries:
+        return False
+    entry = entries.pop(old_key)
+    entry['path'] = new_key
+    entries.setdefault(new_key, entry)
+    cfg['scanned_directories'] = entries
+    _write_config_file(cfg)
+    return True
+
+
+def unregister_scanned_directory(path):
+    """Forget a directory from the registry; returns True if removed."""
+    key = str(Path(path).resolve())
+    cfg = _read_config_file()
+    entries = cfg.get('scanned_directories')
+    if not isinstance(entries, dict) or key not in entries:
+        return False
+    entries.pop(key)
+    cfg['scanned_directories'] = entries
+    _write_config_file(cfg)
+    return True
+
 
 class DirectoryMonitor:
     def __init__(self, directory_path=None):
@@ -12,11 +147,11 @@ class DirectoryMonitor:
             with open('config.json') as f:
                 config = json.load(f)
             default_dir = config.get('default_directory', '.')
-            log_dir = config.get('log_directory', 'monitor_logs')
+            log_dir = config.get('log_directory', '@app')
             max_history = config.get('max_history', 100)
         except FileNotFoundError:
             default_dir = '.'
-            log_dir = 'monitor_logs'
+            log_dir = '@app'
         try:
             self.max_history = max(1, int(max_history))
         except (TypeError, ValueError):
@@ -26,8 +161,34 @@ class DirectoryMonitor:
             directory_path = default_dir
             
         self.directory_path = Path(directory_path)
-        self.log_directory = self.directory_path / log_dir
-        self.log_directory.mkdir(exist_ok=True)
+        self.log_directory = self._resolve_log_dir(log_dir)
+        self.log_directory.mkdir(parents=True, exist_ok=True)
+
+    def _resolve_log_dir(self, log_dir):
+        """Resolve the snapshot storage location from config value.
+
+        Supported values of ``log_dir``:
+        - "@app"  -> folder ``monitor_logs`` next to the program
+          (next to the .exe when frozen, next to this module otherwise),
+          with a per-monitored-directory subfolder inside it;
+        - absolute path -> used as the storage base, again with a
+          per-monitored-directory subfolder inside it;
+        - anything else -> treated as a folder name inside the
+          monitored directory (classic behaviour).
+
+        The per-directory subfolder keeps snapshots of different scanned
+        directories apart: each scan only ever shows its own history.
+        """
+        return resolve_log_dir(log_dir, self.directory_path)
+
+    def _safe_dir_name(self):
+        """Filesystem-safe unique folder name for the monitored directory.
+
+        Combines the sanitized last path component with a short hash of
+        the resolved absolute path, so two different directories never
+        share one snapshot folder even if they have the same name.
+        """
+        return safe_name_for(self.directory_path)
     
     def get_file_hash(self, file_path):
         """Calculate SHA256 hash of a file"""
@@ -41,8 +202,25 @@ class DirectoryMonitor:
             print(f"Error calculating hash for {file_path}: {e}")
             return None
     
+    def _is_own_log_file(self, file_path):
+        """True if file lives inside the program's own log folder.
+
+        Such files are excluded from scans: otherwise every scan would
+        add its own snapshot to the monitored directory and pollute
+        change reports (feedback loop).
+        """
+        try:
+            file_path.resolve().relative_to(self.log_directory.resolve())
+            return True
+        except (ValueError, OSError):
+            return False
+
     def get_directory_state(self, progress=None):
         """Get current state of directory with file hashes.
+
+        Files inside the program's own log folder (monitor_logs) are
+        excluded from the state, so the program never counts its own
+        snapshots as changes.
 
         progress: optional callable receiving an int percent (0-100).
         """
@@ -51,7 +229,8 @@ class DirectoryMonitor:
             "files": {}
         }
 
-        files = [p for p in self.directory_path.rglob("*") if p.is_file()]
+        files = [p for p in self.directory_path.rglob("*")
+                 if p.is_file() and not self._is_own_log_file(p)]
         total = len(files)
 
         for index, file_path in enumerate(files, start=1):
@@ -106,8 +285,19 @@ class DirectoryMonitor:
             json.dump(state, f, indent=2)
         
         self.prune_history()
+        self._register_in_config(state)
         print(f"State saved to {log_file}")
         return str(log_file)
+
+    def _register_in_config(self, state):
+        """Update the scanned-directories registry in config.json."""
+        files = state.get('files', {})
+        bytes_total = sum(int(info.get('size', 0)) for info in files.values())
+        try:
+            register_scanned_directory(str(self.directory_path),
+                                       len(files), bytes_total)
+        except Exception as e:
+            print(f"Error updating directory registry: {e}")
     
     def get_log_files(self):
         """Get list of all log files"""

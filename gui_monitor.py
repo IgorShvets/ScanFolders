@@ -6,10 +6,14 @@ Dark GUI built purely on the tkinter standard library —
 no extra dependencies.
 """
 
+import os
+import sys
+import subprocess
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 import datetime
 import json
+import shutil
 import threading
 from pathlib import Path
 
@@ -169,12 +173,51 @@ class GradientHeader(tk.Canvas):
         return tuple(int(color[i:i + 2], 16) for i in (0, 2, 4))
 
 
+class ToolTip:
+    """A tiny hover tooltip for buttons: shows a dark plate with a
+    short description below the widget."""
+
+    def __init__(self, widget, text):
+        self.widget = widget
+        self.text = text
+        self._top = None
+        widget._tip_top = None
+        widget.bind("<Enter>", self._show, add="+")
+        widget.bind("<Leave>", self._hide, add="+")
+        widget.bind("<Button-1>", self._hide, add="+")
+
+    def _show(self, _=None):
+        if self._top is not None:
+            return
+        w = self.widget
+        self._top = top = tk.Toplevel(w)
+        top.wm_overrideredirect(True)
+        top.configure(bg=Colors.ACCENT)
+        plate = tk.Label(top, text=self.text, font=F_SUB,
+                         bg=Colors.PANEL_3, fg=Colors.TEXT,
+                         justify=tk.LEFT, wraplength=320, bd=0,
+                         padx=10, pady=5)
+        plate.pack(padx=1, pady=1)
+        top.update_idletasks()
+        x = w.winfo_rootx()
+        y = w.winfo_rooty() + w.winfo_height() + 4
+        top.wm_geometry(f"+{x}+{y}")
+        w._tip_top = top
+
+    def _hide(self, _=None):
+        top, self._top = self._top, None
+        self.widget._tip_top = None
+        if top is not None:
+            top.destroy()
+
+
 class MirrorButton(tk.Label):
     """Flat glossy button that lights up like polished steel on hover."""
 
-    def __init__(self, parent, text, command, accent=False):
+    def __init__(self, parent, text, command, accent=False, tip=None):
         self._command = command
         self._accent = accent
+        self._tip_text = tip or ""
         base = Colors.ACCENT if accent else Colors.PANEL_2
         fg = Colors.BG if accent else Colors.TEXT
         hover = Colors.BTN_HOVER if not accent else Colors.BTN_HOVER_ACCENT
@@ -191,6 +234,7 @@ class MirrorButton(tk.Label):
         self.bind("<Enter>", self._on_enter)
         self.bind("<Leave>", self._on_leave)
         self.bind("<Button-1>", self._on_click)
+        self._tooltip = ToolTip(self, tip) if tip else None
 
     def _on_enter(self, _):
         self.configure(bg=self._hover,
@@ -258,6 +302,32 @@ class NeonStatusBar(tk.Frame):
 # ----------------------------------------------------------------------------
 # Main application
 # ----------------------------------------------------------------------------
+def app_icon_path():
+    """Path to icon.ico: works from source and from a PyInstaller bundle."""
+    candidates = []
+    base = getattr(sys, "_MEIPASS", None)
+    if base:
+        candidates.append(os.path.join(base, "icon.ico"))
+    here = os.path.dirname(os.path.abspath(__file__))
+    candidates.append(os.path.join(here, "icon.ico"))
+    candidates.append(os.path.join(os.getcwd(), "icon.ico"))
+    for path in candidates:
+        if path and os.path.isfile(path):
+            return path
+    return None
+
+
+def set_window_icon(root):
+    """Attach the app icon to the main window (Windows .ico)."""
+    path = app_icon_path()
+    if not path:
+        return
+    try:
+        root.iconbitmap(path)
+    except tk.TclError:
+        pass  # not Windows / bad file — just keep the default icon
+
+
 class DirectoryMonitorGUI:
     def __init__(self, root):
         cfg = self._read_config()
@@ -265,6 +335,7 @@ class DirectoryMonitorGUI:
         apply_theme(cfg.get("theme") or "Чёрное зеркало")
         self.root = root
         self.root.title(t("app_title"))
+        set_window_icon(self.root)
         self.root.geometry("980x680")
         self.root.minsize(820, 560)
         self.root.configure(bg=Colors.BG)
@@ -274,7 +345,13 @@ class DirectoryMonitorGUI:
         self._status_default = t("status_ready")
 
         self.monitor = None
+        # анимация сканирования в информационной панели
+        self._scan_anim_id = None
+        self._scan_anim_active = False
+        self._scan_anim_phase = 0
+        self._scan_percent = 0
         self._prefill_directory_from_config()
+        self._autoload_history_on_startup()
 
     # ------------------------------------------------------------------ ttk
     def _configure_ttk(self):
@@ -331,22 +408,25 @@ class DirectoryMonitorGUI:
         self.dir_entry.grid(row=1, column=0, columnspan=2,
                             sticky="ew", padx=(0, 8), ipady=7)
 
-        MirrorButton(path_row, t("btn_browse"), self.browse_directory).grid(
-            row=1, column=2, sticky="e")
+        MirrorButton(path_row, t("btn_browse"), self.browse_directory,
+                     tip=t("tip_browse")).grid(row=1, column=2, sticky="e")
 
         # ----- action buttons
         actions = tk.Frame(body, bg=Colors.BG)
         actions.grid(row=1, column=0, sticky="ew", pady=(0, 10))
         MirrorButton(actions, t("btn_scan"), self.save_state_thread,
-                     accent=True).pack(side=tk.LEFT, padx=(0, 8))
-        MirrorButton(actions, t("btn_compare"), self.compare_with_previous
+                     accent=True, tip=t("tip_scan")
                      ).pack(side=tk.LEFT, padx=(0, 8))
-        MirrorButton(actions, t("btn_history"), self.view_history
-                     ).pack(side=tk.LEFT, padx=(0, 8))
-        MirrorButton(actions, t("btn_report"), self.generate_report
-                     ).pack(side=tk.LEFT, padx=(0, 24))
-        MirrorButton(actions, t("btn_settings"), self.open_settings
-                     ).pack(side=tk.LEFT)
+        MirrorButton(actions, t("btn_compare"), self.compare_with_previous,
+                     tip=t("tip_compare")).pack(side=tk.LEFT, padx=(0, 8))
+        MirrorButton(actions, t("btn_history"), self.view_history,
+                     tip=t("tip_history")).pack(side=tk.LEFT, padx=(0, 8))
+        MirrorButton(actions, t("btn_report"), self.generate_report,
+                     tip=t("tip_report")).pack(side=tk.LEFT, padx=(0, 8))
+        MirrorButton(actions, t("btn_dirs"), self.open_dirs_window,
+                     tip=t("tip_dirs")).pack(side=tk.LEFT, padx=(0, 24))
+        MirrorButton(actions, t("btn_settings"), self.open_settings,
+                     tip=t("tip_settings")).pack(side=tk.LEFT)
 
         # ----- results panel
         panel = tk.Frame(body, bg=Colors.PANEL, highlightthickness=1,
@@ -376,6 +456,55 @@ class DirectoryMonitorGUI:
         self.output_text.tag_configure("removed", foreground=Colors.RED)
         self.output_text.tag_configure("modified", foreground=Colors.ORANGE)
         self.output_text.tag_configure("dim", foreground=Colors.TEXT_DIM)
+        self.output_text.tag_configure("scan_anim", foreground=Colors.ACCENT)
+
+        # при смене пути в поле ввода чистим информационную панель,
+        # чтобы данные старого каталога не смешивались с новым
+        self.directory_var.trace_add("write", self._on_directory_change)
+
+    def _on_directory_change(self, *_args):
+        self._clear()
+
+    # ------------------------------------------------------- scan animation
+    ANIM_FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+    ANIM_BAR_LEN = 28
+
+    def _start_scan_animation(self):
+        """Запускает живую анимированную строку прогресса в инфопанели."""
+        self._stop_scan_animation()
+        self._scan_anim_active = True
+        self._scan_anim_phase = 0
+        self._scan_percent = 0
+        self._animate_scan_step()
+
+    def _animate_scan_step(self):
+        """Один кадр анимации: спиннер + полоса прогресса + проценты."""
+        if not self._scan_anim_active:
+            return
+        self._scan_anim_phase += 1
+        frame = self.ANIM_FRAMES[self._scan_anim_phase % len(self.ANIM_FRAMES)]
+        percent = max(0, min(100, self._scan_percent))
+        filled = self.ANIM_BAR_LEN * percent // 100
+        bar = "█" * filled + "░" * (self.ANIM_BAR_LEN - filled)
+        line = t("scan_anim", spinner=frame, bar=bar, percent=percent)
+        w = self.output_text
+        ranges = w.tag_ranges("scan_anim")
+        if len(ranges) == 2:
+            w.delete(ranges[0], ranges[1])
+        w.insert(tk.END, line + "\n", ("scan_anim",))
+        w.see(tk.END)
+        self._scan_anim_id = self.root.after(90, self._animate_scan_step)
+
+    def _stop_scan_animation(self):
+        """Останавливает анимацию и убирает её строку из панели."""
+        self._scan_anim_active = False
+        if self._scan_anim_id is not None:
+            self.root.after_cancel(self._scan_anim_id)
+            self._scan_anim_id = None
+        w = self.output_text
+        ranges = w.tag_ranges("scan_anim")
+        if len(ranges) == 2:
+            w.delete(ranges[0], ranges[1])
 
     # ------------------------------------------------------------------ helpers
     def _log(self, text, tag=None):
@@ -398,6 +527,25 @@ class DirectoryMonitorGUI:
         if directory:
             self.directory_var.set(directory)
             self.status.set(t("status_directory", path=directory))
+            self._autoload_history()
+
+    def _autoload_history_on_startup(self):
+        """Quietly load history of the remembered directory at startup."""
+        directory = self.directory_var.get().strip()
+        if not directory or not Path(directory).is_dir():
+            return
+        self._autoload_history()
+
+    def _autoload_history(self):
+        """Show saved snapshots of the chosen directory, if any exist."""
+        try:
+            monitor = self.get_monitor_instance()
+            if not monitor:
+                return
+            if monitor.get_log_files():
+                self._render_history()
+        except Exception:
+            pass
 
     # ---------------------------------------------------------------- settings
     @staticmethod
@@ -413,9 +561,24 @@ class DirectoryMonitorGUI:
             json.dump(cfg, f, indent=4, ensure_ascii=False)
 
     def _prefill_directory_from_config(self):
-        default_dir = str(self._read_config().get("default_directory") or "").strip()
+        cfg = self._read_config()
+        default_dir = str(cfg.get("last_directory") or
+                          cfg.get("default_directory") or "").strip()
         if default_dir and not self.directory_var.get().strip():
             self.directory_var.set(default_dir)
+
+    def _remember_last_directory(self, directory):
+        """Persist the last successfully scanned directory."""
+        directory = str(directory).strip()
+        if not directory:
+            return
+        try:
+            cfg = self._read_config()
+            if cfg.get("last_directory") != directory:
+                cfg["last_directory"] = directory
+                self._save_config(cfg)
+        except OSError:
+            pass
 
     def _rebuild_ui(self):
         """Rebuild the main window so a new theme takes effect immediately."""
@@ -446,41 +609,67 @@ class DirectoryMonitorGUI:
         frame.pack(fill=tk.BOTH, expand=True, padx=18, pady=16)
         frame.columnconfigure(0, weight=1)
 
-        tk.Label(frame, text=t("settings_default_dir"), font=F_SUB, bg=Colors.BG,
-                 fg=Colors.ACCENT_2, anchor="w").grid(
-            row=0, column=0, columnspan=2, sticky="w", pady=(0, 4))
-
-        dir_var = tk.StringVar(value=str(cfg.get("default_directory") or "."))
-        dir_entry = tk.Entry(frame, textvariable=dir_var, font=F_MONO,
-                             bg=Colors.PANEL_2, fg=Colors.TEXT,
-                             insertbackground=Colors.ACCENT, relief="flat",
-                             highlightthickness=1,
-                             highlightbackground=Colors.BORDER,
-                             highlightcolor=Colors.ACCENT)
-        dir_entry.grid(row=1, column=0, sticky="ew", padx=(0, 8), ipady=6)
-
-        def pick_default_dir():
-            directory = filedialog.askdirectory()
-            if directory:
-                dir_var.set(directory)
-
-        MirrorButton(frame, t("btn_browse"), pick_default_dir).grid(
-            row=1, column=1, sticky="e")
-
         tk.Label(frame, text=t("settings_logs_dir"),
                  font=F_SUB, bg=Colors.BG, fg=Colors.ACCENT_2,
                  anchor="w").grid(row=2, column=0, columnspan=2,
                                  sticky="w", pady=(12, 4))
 
-        logs_var = tk.StringVar(value=str(cfg.get("log_directory")
-                                          or "monitor_logs"))
-        logs_entry = tk.Entry(frame, textvariable=logs_var, font=F_MONO,
+        raw_logs = str(cfg.get("log_directory") or "").strip()
+        custom_logs_var = tk.StringVar(
+            value=raw_logs if raw_logs and Path(raw_logs).is_absolute()
+            else "")
+        if not raw_logs or raw_logs.lower() == "@app":
+            default_storage = t("storage_next_to_binary")
+        elif raw_logs and Path(raw_logs).is_absolute():
+            default_storage = t("storage_custom")
+        else:
+            default_storage = t("storage_in_scanned")
+        storage_var = tk.StringVar(value=default_storage)
+
+        storage_menu = tk.OptionMenu(frame, storage_var,
+                                     t("storage_in_scanned"),
+                                     t("storage_next_to_binary"),
+                                     t("storage_custom"))
+        storage_menu.configure(bg=Colors.PANEL_2, fg=Colors.TEXT,
+                              activebackground=Colors.PANEL_3,
+                              activeforeground=Colors.TEXT,
+                              highlightthickness=1,
+                              highlightbackground=Colors.BORDER,
+                              highlightcolor=Colors.ACCENT,
+                              font=F_SUB, bd=0)
+        storage_menu["menu"].configure(bg=Colors.PANEL_2, fg=Colors.TEXT,
+                                       activebackground=Colors.ACCENT,
+                                       activeforeground=Colors.BG)
+        storage_menu.grid(row=3, column=0, sticky="w", ipady=2)
+
+        def _toggle_custom_logs(*_args):
+            if storage_var.get() == t("storage_custom"):
+                logs_entry.grid()
+                logs_browse.grid(row=3, column=2, sticky="e", padx=(8, 0))
+                logs_entry.focus_set()
+            else:
+                logs_entry.grid_remove()
+                logs_browse.grid_remove()
+
+        logs_entry = tk.Entry(frame, textvariable=custom_logs_var,
+                              font=F_MONO,
                               bg=Colors.PANEL_2, fg=Colors.TEXT,
                               insertbackground=Colors.ACCENT, relief="flat",
                               highlightthickness=1,
                               highlightbackground=Colors.BORDER,
                               highlightcolor=Colors.ACCENT)
-        logs_entry.grid(row=3, column=0, columnspan=2, sticky="ew", ipady=6)
+        logs_entry.grid(row=3, column=1, sticky="ew", ipady=4,
+                        padx=(8, 0))
+
+        def pick_logs_dir():
+            directory = filedialog.askdirectory()
+            if directory:
+                custom_logs_var.set(directory)
+
+        logs_browse = MirrorButton(frame, t("btn_browse"), pick_logs_dir,
+                                    tip=t("tip_logs_dir"))
+        storage_var.trace_add("write", _toggle_custom_logs)
+        _toggle_custom_logs()
 
         tk.Label(frame, text=t("settings_theme"), font=F_SUB, bg=Colors.BG,
                  fg=Colors.ACCENT_2, anchor="w").grid(
@@ -553,8 +742,14 @@ class DirectoryMonitorGUI:
         btns.pack(fill=tk.X, padx=18, pady=(0, 14))
 
         def save():
-            cfg["default_directory"] = dir_var.get().strip() or "."
-            cfg["log_directory"] = logs_var.get().strip() or "monitor_logs"
+            storage_choice = storage_var.get()
+            if storage_choice == t("storage_next_to_binary"):
+                cfg["log_directory"] = "@app"
+            elif storage_choice == t("storage_custom"):
+                custom = custom_logs_var.get().strip()
+                cfg["log_directory"] = custom or "@app"
+            else:
+                cfg["log_directory"] = "monitor_logs"
             display_to_internal = {t(THEME_TRANS_KEY[n]): n
                                    for n in THEMES.keys()}
             theme_name = display_to_internal.get(theme_var.get(),
@@ -575,6 +770,7 @@ class DirectoryMonitorGUI:
                 messagebox.showerror(t("err_title"),
                                      t("err_save_config", error=exc))
                 return
+            self._refresh_dirs_window()
             theme_changed = theme_name != Colors.THEME_NAME
             lang_changed = lang_code != get_language()
             win.destroy()
@@ -601,9 +797,10 @@ class DirectoryMonitorGUI:
             self.status.set(note)
             self._log("⚙ " + note, "added")
 
-        MirrorButton(btns, t("btn_save"), save).pack(side=tk.LEFT)
-        MirrorButton(btns, t("btn_cancel"), win.destroy).pack(side=tk.LEFT,
-                                                           padx=(8, 0))
+        MirrorButton(btns, t("btn_save"), save, tip=t("tip_save")
+                     ).pack(side=tk.LEFT)
+        MirrorButton(btns, t("btn_cancel"), win.destroy, tip=t("tip_cancel")
+                     ).pack(side=tk.LEFT, padx=(8, 0))
 
     def get_monitor_instance(self):
         directory_path = self.directory_var.get().strip()
@@ -624,27 +821,34 @@ class DirectoryMonitorGUI:
     def save_state_thread(self):
         def progress_cb(percent):
             # throttle: only update the status text when percent changes
+            self._scan_percent = percent
             self._thread_status(t("status_scanning", percent=percent))
             self.root.after(0, lambda p=percent:
                            self.status.set_progress(p))
 
         def run():
             try:
+                directory = self.directory_var.get().strip()
                 self._thread_status(t("status_scanning", percent=0))
                 self.root.after(0, lambda: self.status.set_progress(0))
+                self.root.after(0, self._start_scan_animation)
                 monitor = self.get_monitor_instance()
                 if not monitor:
                     self._thread_status(self._status_default)
                     self.root.after(0, lambda: self.status.set_progress(None))
+                    self.root.after(0, self._stop_scan_animation)
                     return
                 log_file = monitor.save_state(progress=progress_cb)
                 self._thread_status(t("status_saved",
                                       name=Path(log_file).name))
                 self.root.after(0, lambda: self.status.set_progress(None))
-                self._thread_ui(lambda: self._render_history(
-                    note=t("note_snapshot_added")))
+                self.root.after(0, self._stop_scan_animation)
+                self._thread_ui(lambda: (self._render_history(
+                    note=t("note_snapshot_added")),
+                    self._remember_last_directory(directory)))
             except Exception as e:
                 self.root.after(0, lambda: self.status.set_progress(None))
+                self.root.after(0, self._stop_scan_animation)
                 messagebox.showerror(t("err_title"),
                                      t("err_save_state", error=e))
                 self._thread_status(t("status_error"))
@@ -731,13 +935,15 @@ class DirectoryMonitorGUI:
 
         btns = tk.Frame(win, bg=Colors.BG)
         btns.pack(fill=tk.X, padx=16, pady=(0, 14))
-        MirrorButton(btns, t("btn_compare"), on_compare).pack(side=tk.LEFT)
-        MirrorButton(btns, t("btn_cancel"), win.destroy).pack(side=tk.LEFT,
-                                                           padx=(8, 0))
+        MirrorButton(btns, t("btn_compare"), on_compare,
+                     tip=t("tip_compare")).pack(side=tk.LEFT)
+        MirrorButton(btns, t("btn_cancel"), win.destroy, tip=t("tip_cancel")
+                     ).pack(side=tk.LEFT, padx=(8, 0))
 
     def _compare_against(self, monitor, snapshot_path):
         """Scan the directory in background and diff it against a snapshot."""
         def progress_cb(percent):
+            self._scan_percent = percent
             self._thread_status(t("status_scanning", percent=percent))
             self.root.after(0, lambda p=percent:
                            self.status.set_progress(p))
@@ -746,6 +952,7 @@ class DirectoryMonitorGUI:
             try:
                 self._thread_status(t("status_scanning", percent=0))
                 self.root.after(0, lambda: self.status.set_progress(0))
+                self.root.after(0, self._start_scan_animation)
                 current_state = monitor.get_directory_state(
                     progress=progress_cb)
                 old_state = monitor.load_state(snapshot_path)
@@ -755,11 +962,13 @@ class DirectoryMonitorGUI:
                 saved_name = Path(saved_file).name
             except Exception as e:
                 self.root.after(0, lambda: self.status.set_progress(None))
+                self.root.after(0, self._stop_scan_animation)
                 messagebox.showerror(t("err_title"),
                                      t("err_compare", error=e))
                 self._thread_status(t("status_error"))
                 return
             self.root.after(0, lambda: self.status.set_progress(None))
+            self.root.after(0, self._stop_scan_animation)
             label = self._snapshot_label(snapshot_path)
             self._thread_ui(lambda: self._show_comparison(
                 differences, label, saved_name))
@@ -801,6 +1010,233 @@ class DirectoryMonitorGUI:
 
         suffix = t("cmp_with", source=source_name) if source_name else ""
         self.status.set(t("cmp_status", counts=" / ".join(counts)) + suffix)
+
+    # ------------------------------------------------------------ directories
+    def open_dirs_window(self):
+        """Window listing every directory ever scanned, with actions."""
+        from file_monitor import get_scanned_directories
+
+        win = tk.Toplevel(self.root)
+        win.title(t("dirs_title"))
+        win.configure(bg=Colors.BG)
+        win.transient(self.root)
+        win.geometry("900x460")
+        win.minsize(640, 320)
+
+        tk.Label(win, text=t("dirs_title"), font=F_BUTTON, bg=Colors.BG,
+                 fg=Colors.ACCENT, anchor="w").pack(fill=tk.X,
+                                                    padx=16, pady=(14, 2))
+        tk.Label(win, text=t("dirs_legend"), font=F_STATUS, bg=Colors.BG,
+                 fg=Colors.TEXT_DIM, anchor="w").pack(fill=tk.X,
+                                                      padx=16, pady=(0, 8))
+
+        outer = tk.Frame(win, bg=Colors.PANEL, highlightthickness=1,
+                         highlightbackground=Colors.BORDER)
+        outer.pack(fill=tk.BOTH, expand=True, padx=16, pady=(0, 14))
+
+        canvas = tk.Canvas(outer, bg=Colors.PANEL, highlightthickness=0,
+                           bd=0)
+        scrollbar = ttk.Scrollbar(outer, orient="vertical",
+                                  command=canvas.yview)
+        rows = tk.Frame(canvas, bg=Colors.PANEL)
+        rows.bind("<Configure>",
+                  lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+        win_id = canvas.create_window((0, 0), window=rows, anchor="nw")
+        canvas.bind("<Configure>",
+                    lambda e: canvas.itemconfigure(win_id, width=e.width))
+        canvas.configure(yscrollcommand=scrollbar.set)
+        canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+        canvas.bind("<MouseWheel>",
+                    lambda e: canvas.yviewscroll(int(-e.delta / 120),
+                                                 "units"))
+
+        def refresh():
+            for child in rows.winfo_children():
+                child.destroy()
+            entries = get_scanned_directories()
+            if not entries:
+                tk.Label(rows, text=t("dirs_empty"), font=F_SUB,
+                         bg=Colors.PANEL, fg=Colors.TEXT_DIM,
+                         anchor="w").pack(fill=tk.X, padx=12, pady=12)
+            else:
+                for entry in entries:
+                    self._render_dir_row(rows, entry, refresh)
+
+        refresh()
+        self._dirs_window = win
+        self._dirs_refresh = refresh
+
+    def _storage_description(self):
+        """Where scan snapshots are stored, per the current config."""
+        from file_monitor import _read_config_file
+        raw = str(_read_config_file().get("log_directory", "")).strip()
+        if raw.lower() == "@app":
+            return t("storage_where_beside")
+        if not raw:
+            return t("storage_where_beside")
+        if Path(raw).is_absolute():
+            return raw
+        return t("storage_where_in")
+
+    def _refresh_dirs_window(self):
+        """Update the directories window if it is open."""
+        win = getattr(self, "_dirs_window", None)
+        if win is not None and win.winfo_exists():
+            self._dirs_refresh()
+
+    def _render_dir_row(self, parent, entry, refresh):
+        """One line in the directories window: info + three actions."""
+        path = entry["path"]
+        last = self._format_scan_time(entry.get("last_scan", ""))
+        line = t("dirs_line", path=path, scans=entry["scans"],
+                 files=entry["files"],
+                 size=self._human_size(entry["bytes"]), last=last,
+                 storage=self._storage_description())
+
+        row = tk.Frame(parent, bg=Colors.PANEL_2, highlightthickness=1,
+                       highlightbackground=Colors.BORDER)
+        row.pack(fill=tk.X, padx=8, pady=4)
+
+        info = tk.Label(row, text=line, font=F_MONO_SM, bg=Colors.PANEL_2,
+                        fg=Colors.TEXT, anchor="w", justify=tk.LEFT,
+                        wraplength=640)
+        info.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(10, 6),
+                  pady=6)
+        self._make_clickable(info, path)
+
+        actions = tk.Frame(row, bg=Colors.PANEL_2)
+        actions.pack(side=tk.RIGHT, padx=(0, 8), pady=4)
+        self._dir_action_button(actions, "📂", self._open_in_explorer,
+                                 path, t("tip_open_explorer")
+                                 ).pack(side=tk.LEFT, padx=(0, 4))
+        self._dir_action_button(actions, "✎", self._change_dir_path,
+                                 path, t("tip_change_path")
+                                 ).pack(side=tk.LEFT, padx=(0, 4))
+        self._dir_action_button(actions, "🗑", self._remove_dir_entry,
+                                 path, t("tip_remove_dir")
+                                 ).pack(side=tk.LEFT)
+
+    def _make_clickable(self, widget, path):
+        """Make a widget behave like a clickable directory link."""
+        try:
+            widget.configure(cursor="hand2")
+        except tk.TclError:
+            pass
+        widget.bind("<Button-1>",
+                    lambda _e, p=path: self._select_directory(p))
+        widget.bind("<Enter>",
+                    lambda _e, w=widget: w.configure(fg=Colors.ACCENT))
+        widget.bind("<Leave>",
+                    lambda _e, w=widget: w.configure(fg=Colors.TEXT))
+
+    def _select_directory(self, path):
+        """Load the chosen directory as if it were picked via browse."""
+        path = str(path)
+        self.directory_var.set(path)
+        self.status.set(t("status_directory", path=path))
+        win = getattr(self, "_dirs_window", None)
+        if win is not None:
+            win.destroy()
+        self._dirs_window = None
+        self._dirs_refresh = None
+        self._autoload_history()
+
+    def _dir_action_button(self, parent, text, command, path, tip=None):
+        """Compact icon button for the directories window."""
+        btn = MirrorButton(parent, text, lambda: command(path), tip=tip)
+        btn.configure(padx=8, pady=4, font=F_MONO_SM)
+        return btn
+
+    @staticmethod
+    def _human_size(num_bytes):
+        """Human-readable file size (КБ/МБ/ГБ)."""
+        try:
+            size = float(num_bytes)
+        except (TypeError, ValueError):
+            return "0 Б"
+        for unit in ("Б", "КБ", "МБ", "ГБ", "ТБ"):
+            if size < 1024 or unit == "ТБ":
+                if unit == "Б":
+                    return f"{int(size)} Б"
+                return f"{size:.1f} {unit}"
+            size /= 1024
+        return f"{size:.1f} ТБ"
+
+    @staticmethod
+    def _format_scan_time(iso_text):
+        """Short readable timestamp for the registry line."""
+        if not iso_text:
+            return "—"
+        try:
+            stamp = datetime.datetime.fromisoformat(iso_text)
+            return stamp.strftime("%Y-%m-%d %H:%M")
+        except ValueError:
+            return str(iso_text)
+
+    @staticmethod
+    def _open_in_explorer(path):
+        """Open a folder in the system file manager."""
+        folder = Path(path)
+        if not folder.is_dir():
+            messagebox.showerror(t("err_title"),
+                                 t("err_open_dir", error=str(folder)))
+            return
+        try:
+            if sys.platform == "win32":
+                os.startfile(str(folder))  # noqa: S606
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", str(folder)])
+            else:
+                subprocess.Popen(["xdg-open", str(folder)])
+        except OSError as e:
+            messagebox.showerror(t("err_title"),
+                                 t("err_open_dir", error=e))
+
+    def _change_dir_path(self, old_path):
+        """Update a registry entry with a new location."""
+        from file_monitor import (rename_scanned_directory, log_dir_for)
+        new_path = filedialog.askdirectory()
+        if not new_path:
+            return
+        # best-effort: переносим папку снимков на новое место
+        try:
+            old_logs = log_dir_for(old_path)
+            new_logs = log_dir_for(new_path)
+            if old_logs != new_logs and old_logs.is_dir():
+                new_logs.parent.mkdir(parents=True, exist_ok=True)
+                if not new_logs.exists():
+                    old_logs.rename(new_logs)
+        except OSError:
+            pass
+        rename_scanned_directory(old_path, new_path)
+        # если это текущий каталог — обновляем поле ввода
+        current = self.directory_var.get().strip()
+        try:
+            if current and Path(current).resolve() == Path(old_path).resolve():
+                self.directory_var.set(new_path)
+        except OSError:
+            pass
+        self.status.set(t("status_dir_renamed"))
+        self._refresh_dirs_window()
+
+    def _remove_dir_entry(self, path):
+        """Forget a directory from the registry."""
+        from file_monitor import (unregister_scanned_directory,
+                                 log_dir_for)
+        if not messagebox.askyesno(t("dirs_title"),
+                                   t("confirm_remove_dir", path=path)):
+            return
+        logs = log_dir_for(path)
+        delete_logs = False
+        if logs.is_dir():
+            delete_logs = messagebox.askyesno(t("dirs_title"),
+                                             t("confirm_remove_scans"))
+        unregister_scanned_directory(path)
+        if delete_logs:
+            shutil.rmtree(logs, ignore_errors=True)
+        self.status.set(t("status_dir_removed"))
+        self._refresh_dirs_window()
 
     def view_history(self):
         """Show the list of saved scans in the results panel."""
