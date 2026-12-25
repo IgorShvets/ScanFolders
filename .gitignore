@@ -1,6 +1,9 @@
 # Directory Monitor logs
 monitor_logs/
 
+# Личный чат (не для репозитория)
+chat_log.md
+
 # Python cache
 __pycache__/
 *.pyc
