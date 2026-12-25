@@ -145,3 +145,123 @@ python test.py -v         # подробный вывод
 - Python 3.6+ (разработано и проверено на 3.15)
 - Только стандартная библиотека (tkinter, hashlib, json) —
   для сборки .exe дополнительно нужен PyInstaller (ставится автоматически).
+
+---
+
+# ◈ Directory Monitor (English)
+
+A tool for tracking changes in folders: state snapshots with SHA-256
+checksums for every file, comparison against any saved snapshot, history
+and detailed reports.
+
+**Pure Python standard library only** — zero external dependencies.
+
+## Features
+
+### GUI
+- **⌕ Scan Directory** — recursively walks the folder, hashes every file
+  (SHA-256) and saves a snapshot `state_YYYY-MM-DD_HH-MM-SS.json`.
+  Shows progress: percent in the status bar plus a neon progress bar
+  at the bottom right of the window.
+- **⇄ Compare** — opens a picker with all saved scans (newest first);
+  the latest one is highlighted and pre-selected. Double-click, Enter or
+  the «Compare» button compares the current folder state against the
+  chosen snapshot. Result: added / removed / modified files. The current
+  state is also saved as a new snapshot in the history.
+- **History** — a list of all snapshots; each entry is clickable (hand
+  cursor on hover) and opens a viewer with comparison against the
+  previous snapshot.
+- **Report** — builds a full change timeline across all snapshots and
+  saves it to `monitor_logs/report_YYYY-MM-DD_HH-MM-SS.txt`. The report
+  includes file checksums (full SHA-256).
+- **⚙ Settings** — default directory, snapshots folder, theme
+  (Black Mirror, White, Beige, Warm Sunset) and UI language;
+  saved to `config.json` and applied immediately.
+- **Report retention depth** — how many snapshots to keep in history;
+  once exceeded, the oldest ones are removed automatically.
+- **🌐 UI language** — 4 languages: Русский (default), English,
+  Español, 中文. Everything is translated: buttons, statuses,
+  messages, reports and size units.
+- All operations run in background threads — the window never freezes.
+
+## Usage
+
+### Graphical interface
+```bash
+python gui_monitor.py
+# or
+python run_gui.py
+```
+
+### Console mode
+```bash
+python file_monitor.py
+```
+Interactive menu: save state, compare with previous, history, exit.
+
+### Automatic monitoring
+```bash
+python auto_monitor.py <folder> [interval_seconds]
+```
+Example — check every 5 minutes:
+```bash
+python auto_monitor.py "C:\Users\starr\YandexDisk" 300
+```
+
+### Build a standalone .exe (PyInstaller)
+```bash
+python build_gui.py
+```
+The built file appears in the `dist` folder.
+
+## Configuration
+
+`config.json`:
+```json
+{
+  "default_directory": "C:/Users/starr/YandexDisk",
+  "log_directory": "monitor_logs",
+  "theme": "Warm Sunset",
+  "language": "en",
+  "max_history": 100
+}
+```
+
+- `default_directory` — the folder pre-filled by default;
+- `log_directory` — folder for snapshots (created inside the monitored
+  directory);
+- `theme` — color theme;
+- `language` — UI language: `ru`, `en`, `es`, `zh`;
+- `max_history` — retention depth: maximum number of snapshots
+  (`state_*.json`) kept in history; after each new scan the oldest
+  ones are removed when the limit is exceeded.
+
+## Storage
+
+Snapshots and reports are stored in the `monitor_logs` folder inside
+the monitored directory:
+
+- `state_YYYY-MM-DD_HH-MM-SS.json` — state snapshot: timestamp, list
+  of all files with size, modification time and SHA-256 hash;
+- `report_YYYY-MM-DD_HH-MM-SS.txt` — text report of changes.
+
+## Tests
+
+The entire codebase is covered by tests — pure `unittest`, no external
+dependencies (57 tests):
+
+```bash
+python test.py            # all tests
+python test.py -v         # verbose output
+```
+
+Covers: i18n translations, core (hashing, snapshots, comparisons,
+retention, config validation), reports, auto-monitoring and a GUI
+smoke test (GUI tests are skipped automatically on machines without
+a display).
+
+## Requirements
+
+- Python 3.6+ (developed and tested on 3.15)
+- Standard library only (tkinter, hashlib, json) — PyInstaller is
+  additionally required to build the .exe (installed automatically).

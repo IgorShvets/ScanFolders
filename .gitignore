@@ -12,3 +12,10 @@ Thumbs.db
 # Temporary files
 *.tmp
 *.temp
+
+tok.txt
+
+# PyInstaller build artifacts
+build/
+dist/
+*.spec
