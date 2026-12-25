@@ -1,4 +1,6 @@
 {
     "default_directory": ".",
-    "log_directory": "monitor_logs"
+    "log_directory": "monitor_logs",
+    "theme": "Чёрное зеркало",
+    "language": "ru"
 }

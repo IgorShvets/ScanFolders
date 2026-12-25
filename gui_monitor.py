@@ -13,10 +13,14 @@ import json
 import threading
 from pathlib import Path
 
+from i18n import (t, set_language, get_language, LANG_CODES,
+                  NATIVE_NAMES, THEME_TRANS_KEY)
+
 # ----------------------------------------------------------------------------
-# Palette
+# Palette & themes
 # ----------------------------------------------------------------------------
 class Colors:
+    """Mutable palette; apply_theme() rewrites these class attributes."""
     BG          = "#05060a"   # deep void black
     PANEL       = "#0b0d14"   # main panel
     PANEL_2     = "#10131d"   # slightly lighter panel
@@ -33,6 +37,69 @@ class Colors:
     ORANGE      = "#fbbf24"   # modified
     HEADER_A    = "#0c0f1a"   # gradient start
     HEADER_B    = "#1c2236"   # gradient end
+    STATUS_BG   = "#07080f"   # status bar background
+    GLOW        = "#123a4a"   # under-glow line
+    TRACK_EMPTY = "#0b0d16"   # empty progress track
+    BTN_HOVER        = "#0f2f3d"  # button hover surface
+    BTN_HOVER_ACCENT = "#8ff0ff"  # accent button hover
+    THEME_NAME   = "Чёрное зеркало"
+
+
+THEMES = {
+    "Чёрное зеркало": {
+        "BG": "#05060a", "PANEL": "#0b0d14", "PANEL_2": "#10131d",
+        "PANEL_3": "#161a28", "BORDER": "#23283d", "BORDER_HI": "#3d4460",
+        "MIRROR": "#c9d1ff", "TEXT": "#e8ecf7", "TEXT_DIM": "#7a819c",
+        "ACCENT": "#6ee7ff", "ACCENT_2": "#a78bfa",
+        "GREEN": "#4ade80", "RED": "#f87171", "ORANGE": "#fbbf24",
+        "HEADER_A": "#0c0f1a", "HEADER_B": "#1c2236",
+        "STATUS_BG": "#07080f", "GLOW": "#123a4a",
+        "TRACK_EMPTY": "#0b0d16",
+        "BTN_HOVER": "#0f2f3d", "BTN_HOVER_ACCENT": "#8ff0ff",
+    },
+    "Белая": {
+        "BG": "#ffffff", "PANEL": "#f4f6fa", "PANEL_2": "#e9edf4",
+        "PANEL_3": "#dde3ee", "BORDER": "#cdd4e0", "BORDER_HI": "#aab4c6",
+        "MIRROR": "#dfe8ff", "TEXT": "#1f2430", "TEXT_DIM": "#68718a",
+        "ACCENT": "#2563eb", "ACCENT_2": "#7c3aed",
+        "GREEN": "#16a34a", "RED": "#dc2626", "ORANGE": "#d97706",
+        "HEADER_A": "#eef3ff", "HEADER_B": "#dce6fb",
+        "STATUS_BG": "#eef1f7", "GLOW": "#c3d4f7",
+        "TRACK_EMPTY": "#e2e7f0",
+        "BTN_HOVER": "#dde3ee", "BTN_HOVER_ACCENT": "#bfdbfe",
+    },
+    "Бежевая": {
+        "BG": "#f3ead8", "PANEL": "#f8f1e3", "PANEL_2": "#ece0c8",
+        "PANEL_3": "#e0d0b0", "BORDER": "#c8b48e", "BORDER_HI": "#ad9468",
+        "MIRROR": "#fff6e0", "TEXT": "#3e3323", "TEXT_DIM": "#8b7a5c",
+        "ACCENT": "#b06a30", "ACCENT_2": "#7e6aa8",
+        "GREEN": "#5a8a4a", "RED": "#b04545", "ORANGE": "#c08a2e",
+        "HEADER_A": "#efe3cb", "HEADER_B": "#dfcda9",
+        "STATUS_BG": "#ece0c8", "GLOW": "#c8b48e",
+        "TRACK_EMPTY": "#e0d0b0",
+        "BTN_HOVER": "#e0d0b0", "BTN_HOVER_ACCENT": "#e8c9a0",
+    },
+    "Тёплый закат": {
+        "BG": "#1c0f16", "PANEL": "#261420", "PANEL_2": "#301a28",
+        "PANEL_3": "#3c2231", "BORDER": "#552c3a", "BORDER_HI": "#774152",
+        "MIRROR": "#ffd9c4", "TEXT": "#ffe9d9", "TEXT_DIM": "#c79a8c",
+        "ACCENT": "#ff7a45", "ACCENT_2": "#ff4f81",
+        "GREEN": "#86c06e", "RED": "#ff6b6b", "ORANGE": "#ffb347",
+        "HEADER_A": "#2a1220", "HEADER_B": "#4d1e2e",
+        "STATUS_BG": "#22101a", "GLOW": "#7a2f3f",
+        "TRACK_EMPTY": "#2a1520",
+        "BTN_HOVER": "#46232f", "BTN_HOVER_ACCENT": "#ffa070",
+    },
+}
+
+
+def apply_theme(name):
+    """Activate a theme by rewriting the mutable Colors palette."""
+    if name not in THEMES:
+        name = "Чёрное зеркало"
+    for key, value in THEMES[name].items():
+        setattr(Colors, key, value)
+    Colors.THEME_NAME = name
 
 
 F_TITLE    = ("Segoe UI Semibold", 22)
@@ -63,13 +130,15 @@ class GradientHeader(tk.Canvas):
         if w <= 1:
             return
 
-        # vertical gradient (dark, polished)
+        # vertical gradient between the theme's header colors
+        ca = self._parse_hex(Colors.HEADER_A)
+        cb = self._parse_hex(Colors.HEADER_B)
         steps = h
         for i in range(steps):
             t = i / max(steps - 1, 1)
-            r = int(self._lerp(0x0C, 0x1C, t))
-            g = int(self._lerp(0x0F, 0x22, t))
-            b = int(self._lerp(0x1A, 0x36, t))
+            r = int(self._lerp(ca[0], cb[0], t))
+            g = int(self._lerp(ca[1], cb[1], t))
+            b = int(self._lerp(ca[2], cb[2], t))
             self.create_rectangle(0, i, w, i + 1,
                                  fill=f"#{r:02x}{g:02x}{b:02x}",
                                  outline="")
@@ -77,8 +146,8 @@ class GradientHeader(tk.Canvas):
         # highlight line near the top edge
         self.create_rectangle(0, 0, w, 1, fill=Colors.BORDER_HI, outline="")
 
-        # neon glow line at the bottom of the header
-        self.create_rectangle(0, h - 3, w, h - 2, fill="#123a4a", outline="")
+        # glow line at the bottom of the header
+        self.create_rectangle(0, h - 3, w, h - 2, fill=Colors.GLOW, outline="")
         self.create_rectangle(0, h - 2, w, h - 1, fill=Colors.ACCENT, outline="")
         # fade the glow toward the right
         fade_w = w // 3
@@ -94,6 +163,11 @@ class GradientHeader(tk.Canvas):
     def _lerp(a, b, t):
         return round(a + (b - a) * t)
 
+    @staticmethod
+    def _parse_hex(color):
+        color = color.lstrip("#")
+        return tuple(int(color[i:i + 2], 16) for i in (0, 2, 4))
+
 
 class MirrorButton(tk.Label):
     """Flat glossy button that lights up like polished steel on hover."""
@@ -103,7 +177,7 @@ class MirrorButton(tk.Label):
         self._accent = accent
         base = Colors.ACCENT if accent else Colors.PANEL_2
         fg = Colors.BG if accent else Colors.TEXT
-        hover = "#0f2f3d" if not accent else "#8ff0ff"
+        hover = Colors.BTN_HOVER if not accent else Colors.BTN_HOVER_ACCENT
 
         super().__init__(parent, text=text, font=F_BUTTON,
                          bg=base, fg=fg,
@@ -135,20 +209,20 @@ class NeonStatusBar(tk.Frame):
     """Thin status bar with a glowing accent dot and progress bar."""
 
     def __init__(self, parent):
-        super().__init__(parent, bg="#07080f", bd=0)
-        self._var = tk.StringVar(value="ГОТОВО")
+        super().__init__(parent, bg=Colors.STATUS_BG, bd=0)
+        self._var = tk.StringVar(value=t("status_ready"))
         self._dot = tk.Canvas(self, width=10, height=10,
-                               bg="#07080f", highlightthickness=0, bd=0)
+                               bg=Colors.STATUS_BG, highlightthickness=0, bd=0)
         self._dot.pack(side=tk.LEFT, padx=(12, 6), pady=7)
         self._dot.create_oval(2, 2, 8, 8, fill=Colors.ACCENT, outline="")
         tk.Label(self, textvariable=self._var, font=F_STATUS,
-                 bg="#07080f", fg=Colors.TEXT_DIM,
+                 bg=Colors.STATUS_BG, fg=Colors.TEXT_DIM,
                  anchor="w").pack(side=tk.LEFT, fill=tk.X,
                                   expand=True, pady=7)
 
         # thin progress track on the right (hidden until scanning starts)
         self._progress_canvas = tk.Canvas(self, width=160, height=8,
-                                          bg="#07080f", bd=0,
+                                          bg=Colors.STATUS_BG, bd=0,
                                           highlightthickness=1,
                                           highlightbackground=Colors.BORDER)
         self._progress_canvas.pack(side=tk.RIGHT, padx=(8, 16), pady=6)
@@ -173,12 +247,12 @@ class NeonStatusBar(tk.Frame):
         filled = width * percent // 100
         # glow under the filled part
         canvas.create_rectangle(0, 0, filled, 8,
-                                fill="#12303c", outline="")
+                                fill=Colors.GLOW, outline="")
         canvas.create_rectangle(0, 0, filled, 8,
                                 fill=Colors.ACCENT, outline="")
         if filled < width:
             canvas.create_rectangle(filled, 0, width, 8,
-                                    fill="#0b0d16", outline="")
+                                    fill=Colors.TRACK_EMPTY, outline="")
 
 
 # ----------------------------------------------------------------------------
@@ -186,15 +260,18 @@ class NeonStatusBar(tk.Frame):
 # ----------------------------------------------------------------------------
 class DirectoryMonitorGUI:
     def __init__(self, root):
+        cfg = self._read_config()
+        set_language(cfg.get("language") or "ru")
+        apply_theme(cfg.get("theme") or "Чёрное зеркало")
         self.root = root
-        self.root.title("◈ Монитор каталогов")
+        self.root.title(t("app_title"))
         self.root.geometry("980x680")
         self.root.minsize(820, 560)
         self.root.configure(bg=Colors.BG)
 
         self._configure_ttk()
         self._build_layout()
-        self._status_default = "ГОТОВО"
+        self._status_default = t("status_ready")
 
         self.monitor = None
         self._prefill_directory_from_config()
@@ -223,8 +300,8 @@ class DirectoryMonitorGUI:
         # ----- header
         header = GradientHeader(
             self.root,
-            "МОНИТОР КАТАЛОГОВ",
-            "отслеживание изменений по SHA-256",
+            t("header_title"),
+            t("header_subtitle"),
         )
         header.pack(fill=tk.X, side=tk.TOP)
 
@@ -239,7 +316,7 @@ class DirectoryMonitorGUI:
         path_row.grid(row=0, column=0, sticky="ew", pady=(0, 10))
         path_row.columnconfigure(1, weight=1)
 
-        tk.Label(path_row, text="КАТАЛОГ ДЛЯ МОНИТОРИНГА", font=F_SUB,
+        tk.Label(path_row, text=t("lbl_directory"), font=F_SUB,
                  bg=Colors.BG, fg=Colors.ACCENT_2,
                  anchor="w").grid(row=0, column=0, columnspan=3,
                                  sticky="w", pady=(0, 4))
@@ -254,21 +331,21 @@ class DirectoryMonitorGUI:
         self.dir_entry.grid(row=1, column=0, columnspan=2,
                             sticky="ew", padx=(0, 8), ipady=7)
 
-        MirrorButton(path_row, "⌕  Обзор", self.browse_directory).grid(
+        MirrorButton(path_row, t("btn_browse"), self.browse_directory).grid(
             row=1, column=2, sticky="e")
 
         # ----- action buttons
         actions = tk.Frame(body, bg=Colors.BG)
         actions.grid(row=1, column=0, sticky="ew", pady=(0, 10))
-        MirrorButton(actions, "⌕  Сканировать каталог", self.save_state_thread,
+        MirrorButton(actions, t("btn_scan"), self.save_state_thread,
                      accent=True).pack(side=tk.LEFT, padx=(0, 8))
-        MirrorButton(actions, "⇄  Сравнить", self.compare_with_previous
+        MirrorButton(actions, t("btn_compare"), self.compare_with_previous
                      ).pack(side=tk.LEFT, padx=(0, 8))
-        MirrorButton(actions, "⧗  История", self.view_history
+        MirrorButton(actions, t("btn_history"), self.view_history
                      ).pack(side=tk.LEFT, padx=(0, 8))
-        MirrorButton(actions, "▤  Отчёт", self.generate_report
+        MirrorButton(actions, t("btn_report"), self.generate_report
                      ).pack(side=tk.LEFT, padx=(0, 24))
-        MirrorButton(actions, "⚙  Настройки", self.open_settings
+        MirrorButton(actions, t("btn_settings"), self.open_settings
                      ).pack(side=tk.LEFT)
 
         # ----- results panel
@@ -320,7 +397,7 @@ class DirectoryMonitorGUI:
         directory = filedialog.askdirectory()
         if directory:
             self.directory_var.set(directory)
-            self.status.set(f"каталог: {directory}")
+            self.status.set(t("status_directory", path=directory))
 
     # ---------------------------------------------------------------- settings
     @staticmethod
@@ -340,14 +417,26 @@ class DirectoryMonitorGUI:
         if default_dir and not self.directory_var.get().strip():
             self.directory_var.set(default_dir)
 
+    def _rebuild_ui(self):
+        """Rebuild the main window so a new theme takes effect immediately."""
+        dir_text = self.directory_var.get()
+        for child in self.root.winfo_children():
+            child.destroy()
+        self._configure_ttk()
+        self._build_layout()
+        self.directory_var.set(dir_text)
+        self._status_default = t("status_ready")
+        self.root.title(t("app_title"))
+        self._log("⚙ " + t("settings_saved"), "added")
+
     def open_settings(self):
-        """Dark settings dialog: default directory and logs folder name."""
+        """Dark settings dialog: default directory, logs folder, theme."""
         cfg = self._read_config()
 
         win = tk.Toplevel(self.root)
-        win.title("Настройки")
+        win.title(t("settings_title"))
         win.configure(bg=Colors.BG)
-        win.geometry("560x300")
+        win.geometry("560x420")
         win.resizable(False, False)
         win.transient(self.root)
         win.grab_set()
@@ -356,7 +445,7 @@ class DirectoryMonitorGUI:
         frame.pack(fill=tk.BOTH, expand=True, padx=18, pady=16)
         frame.columnconfigure(0, weight=1)
 
-        tk.Label(frame, text="КАТАЛОГ ПО УМОЛЧАНИЮ", font=F_SUB, bg=Colors.BG,
+        tk.Label(frame, text=t("settings_default_dir"), font=F_SUB, bg=Colors.BG,
                  fg=Colors.ACCENT_2, anchor="w").grid(
             row=0, column=0, columnspan=2, sticky="w", pady=(0, 4))
 
@@ -374,10 +463,10 @@ class DirectoryMonitorGUI:
             if directory:
                 dir_var.set(directory)
 
-        MirrorButton(frame, "⌕  Обзор", pick_default_dir).grid(
+        MirrorButton(frame, t("btn_browse"), pick_default_dir).grid(
             row=1, column=1, sticky="e")
 
-        tk.Label(frame, text="ПАПКА ДЛЯ СНИМКОВ И ОТЧЁТОВ (создаётся внутри каталога)",
+        tk.Label(frame, text=t("settings_logs_dir"),
                  font=F_SUB, bg=Colors.BG, fg=Colors.ACCENT_2,
                  anchor="w").grid(row=2, column=0, columnspan=2,
                                  sticky="w", pady=(12, 4))
@@ -392,11 +481,52 @@ class DirectoryMonitorGUI:
                               highlightcolor=Colors.ACCENT)
         logs_entry.grid(row=3, column=0, columnspan=2, sticky="ew", ipady=6)
 
-        tk.Label(frame, text="Каталог по умолчанию подставляется в поле \n"
-                             "при запуске программы.",
+        tk.Label(frame, text=t("settings_theme"), font=F_SUB, bg=Colors.BG,
+                 fg=Colors.ACCENT_2, anchor="w").grid(
+            row=4, column=0, sticky="w", pady=(12, 4))
+
+        theme_items = list(THEMES.keys())
+        theme_display = [t(THEME_TRANS_KEY[n]) for n in theme_items]
+        current_theme = str(cfg.get("theme") or "Чёрное зеркало")
+        if current_theme not in THEMES:
+            current_theme = "Чёрное зеркало"
+        theme_var = tk.StringVar(value=t(THEME_TRANS_KEY[current_theme]))
+        theme_menu = tk.OptionMenu(frame, theme_var, *theme_display)
+        theme_menu.configure(bg=Colors.PANEL_2, fg=Colors.TEXT,
+                            activebackground=Colors.PANEL_3,
+                            activeforeground=Colors.TEXT,
+                            highlightthickness=1,
+                            highlightbackground=Colors.BORDER,
+                            highlightcolor=Colors.ACCENT,
+                            font=F_SUB, bd=0)
+        theme_menu["menu"].configure(bg=Colors.PANEL_2, fg=Colors.TEXT,
+                                     activebackground=Colors.ACCENT,
+                                     activeforeground=Colors.BG)
+        theme_menu.grid(row=5, column=0, sticky="w")
+
+        tk.Label(frame, text=t("settings_language"), font=F_SUB, bg=Colors.BG,
+                 fg=Colors.ACCENT_2, anchor="w").grid(
+            row=6, column=0, sticky="w", pady=(12, 4))
+
+        lang_display = [NATIVE_NAMES[code] for code in LANG_CODES]
+        lang_var = tk.StringVar(value=NATIVE_NAMES[get_language()])
+        lang_menu = tk.OptionMenu(frame, lang_var, *lang_display)
+        lang_menu.configure(bg=Colors.PANEL_2, fg=Colors.TEXT,
+                           activebackground=Colors.PANEL_3,
+                           activeforeground=Colors.TEXT,
+                           highlightthickness=1,
+                           highlightbackground=Colors.BORDER,
+                           highlightcolor=Colors.ACCENT,
+                           font=F_SUB, bd=0)
+        lang_menu["menu"].configure(bg=Colors.PANEL_2, fg=Colors.TEXT,
+                                    activebackground=Colors.ACCENT,
+                                    activeforeground=Colors.BG)
+        lang_menu.grid(row=7, column=0, sticky="w")
+
+        tk.Label(frame, text=t("settings_note"),
                  font=F_SUB, bg=Colors.BG, fg=Colors.TEXT_DIM,
                  anchor="w", justify=tk.LEFT).grid(
-            row=4, column=0, columnspan=2, sticky="w", pady=(10, 0))
+            row=8, column=0, columnspan=2, sticky="w", pady=(10, 0))
 
         btns = tk.Frame(win, bg=Colors.BG)
         btns.pack(fill=tk.X, padx=18, pady=(0, 14))
@@ -404,47 +534,69 @@ class DirectoryMonitorGUI:
         def save():
             cfg["default_directory"] = dir_var.get().strip() or "."
             cfg["log_directory"] = logs_var.get().strip() or "monitor_logs"
+            display_to_internal = {t(THEME_TRANS_KEY[n]): n
+                                   for n in THEMES.keys()}
+            theme_name = display_to_internal.get(theme_var.get(),
+                                                 "Чёрное зеркало")
+            cfg["theme"] = theme_name
+            code_to_native = {NATIVE_NAMES[c]: c for c in LANG_CODES}
+            lang_code = code_to_native.get(lang_var.get(), "ru")
+            cfg["language"] = lang_code
             try:
                 self._save_config(cfg)
             except OSError as exc:
-                messagebox.showerror("Ошибка",
-                                     f"Не удалось сохранить config.json:\n{exc}")
+                messagebox.showerror(t("err_title"),
+                                     t("err_save_config", error=exc))
                 return
+            theme_changed = theme_name != Colors.THEME_NAME
+            lang_changed = lang_code != get_language()
             win.destroy()
-            self.status.set("настройки сохранены")
-            self._log("⚙ Настройки сохранены в config.json", "added")
+            if theme_changed:
+                apply_theme(theme_name)
+            if lang_changed:
+                set_language(lang_code)
+            if theme_changed or lang_changed:
+                self._rebuild_ui()
+            note = t("settings_saved")
+            if theme_changed:
+                note += t("status_theme_saved",
+                          name=t(THEME_TRANS_KEY[theme_name]))
+            if lang_changed:
+                note += t("status_lang_saved",
+                          name=NATIVE_NAMES[lang_code])
+            self.status.set(note)
+            self._log("⚙ " + note, "added")
 
-        MirrorButton(btns, "✔  Сохранить", save).pack(side=tk.LEFT)
-        MirrorButton(btns, "✕  Отмена", win.destroy).pack(side=tk.LEFT,
+        MirrorButton(btns, t("btn_save"), save).pack(side=tk.LEFT)
+        MirrorButton(btns, t("btn_cancel"), win.destroy).pack(side=tk.LEFT,
                                                            padx=(8, 0))
 
     def get_monitor_instance(self):
         directory_path = self.directory_var.get().strip()
         if not directory_path:
-            messagebox.showerror("Ошибка",
-                                 "Пожалуйста, выберите каталог для мониторинга")
-            self.status.set("ошибка · каталог не выбран")
+            messagebox.showerror(t("err_title"), t("err_no_dir"))
+            self.status.set(t("err_no_dir_status"))
             return None
         try:
             from file_monitor import DirectoryMonitor
             self.monitor = DirectoryMonitor(directory_path)
             return self.monitor
         except Exception as e:
-            messagebox.showerror("Ошибка",
-                                 f"Не удалось создать монитор: {e}")
-            self.status.set(f"ошибка · {e}")
+            messagebox.showerror(t("err_title"), t("err_create_monitor",
+                                                   error=e))
+            self.status.set(f"{t('status_error')} · {e}")
             return None
 
     def save_state_thread(self):
         def progress_cb(percent):
             # throttle: only update the status text when percent changes
-            self._thread_status(f"Сканирование… {percent}%")
+            self._thread_status(t("status_scanning", percent=percent))
             self.root.after(0, lambda p=percent:
                            self.status.set_progress(p))
 
         def run():
             try:
-                self._thread_status("Сканирование каталога… 0%")
+                self._thread_status(t("status_scanning", percent=0))
                 self.root.after(0, lambda: self.status.set_progress(0))
                 monitor = self.get_monitor_instance()
                 if not monitor:
@@ -452,14 +604,16 @@ class DirectoryMonitorGUI:
                     self.root.after(0, lambda: self.status.set_progress(None))
                     return
                 log_file = monitor.save_state(progress=progress_cb)
-                self._thread_status(f"Сохранено → {Path(log_file).name}")
+                self._thread_status(t("status_saved",
+                                      name=Path(log_file).name))
                 self.root.after(0, lambda: self.status.set_progress(None))
                 self._thread_ui(lambda: self._render_history(
-                    note="✔ Новый снимок добавлен в историю"))
+                    note=t("note_snapshot_added")))
             except Exception as e:
                 self.root.after(0, lambda: self.status.set_progress(None))
-                messagebox.showerror("Ошибка", f"Не удалось сохранить состояние: {e}")
-                self._thread_status("ошибка")
+                messagebox.showerror(t("err_title"),
+                                     t("err_save_state", error=e))
+                self._thread_status(t("status_error"))
 
         threading.Thread(target=run, daemon=True).start()
 
@@ -471,10 +625,7 @@ class DirectoryMonitorGUI:
 
         log_files = monitor.get_log_files()  # oldest first
         if not log_files:
-            messagebox.showinfo(
-                "Сравнение",
-                "Нет сохранённых сканирований — сначала нажмите "
-                "«⌕ Сканировать каталог».")
+            messagebox.showinfo(t("info_compare"), t("no_snapshots"))
             return
 
         self._open_snapshot_picker(monitor, list(reversed(log_files)))
@@ -490,7 +641,7 @@ class DirectoryMonitorGUI:
     def _open_snapshot_picker(self, monitor, log_files_newest_first):
         """Dark modal window listing every saved scan; newest highlighted."""
         win = tk.Toplevel(self.root)
-        win.title("Выбор сканирования для сравнения")
+        win.title(t("picker_title"))
         win.configure(bg=Colors.BG)
         win.transient(self.root)
         win.grab_set()
@@ -502,10 +653,10 @@ class DirectoryMonitorGUI:
         win.geometry(f"{w}x{h}+{max(x, 0)}+{max(y, 0)}")
         win.minsize(420, 320)
 
-        tk.Label(win, text="С КАКИМ СКАНИРОВАНИЕМ СРАВНИТЬ?",
+        tk.Label(win, text=t("picker_heading"),
                  font=F_BUTTON, bg=Colors.BG, fg=Colors.ACCENT,
                  anchor="w").pack(fill=tk.X, padx=16, pady=(14, 6))
-        tk.Label(win, text="Двойной клик — начать сравнение с выбранным снимком.",
+        tk.Label(win, text=t("picker_hint"),
                  font=F_STATUS, bg=Colors.BG, fg=Colors.TEXT_DIM,
                  anchor="w").pack(fill=tk.X, padx=16, pady=(0, 8))
 
@@ -527,7 +678,7 @@ class DirectoryMonitorGUI:
                      padx=(6, 0), pady=6)
 
         for i, log_file in enumerate(log_files_newest_first):
-            suffix = "   ◈ последнее" if i == 0 else ""
+            suffix = t("picker_latest") if i == 0 else ""
             listbox.insert(tk.END,
                            f"  {self._snapshot_label(log_file)}{suffix}")
         # highlight the newest scan by pre-selecting it
@@ -546,20 +697,20 @@ class DirectoryMonitorGUI:
 
         btns = tk.Frame(win, bg=Colors.BG)
         btns.pack(fill=tk.X, padx=16, pady=(0, 14))
-        MirrorButton(btns, "⇄  Сравнить", on_compare).pack(side=tk.LEFT)
-        MirrorButton(btns, "✕  Отмена", win.destroy).pack(side=tk.LEFT,
+        MirrorButton(btns, t("btn_compare"), on_compare).pack(side=tk.LEFT)
+        MirrorButton(btns, t("btn_cancel"), win.destroy).pack(side=tk.LEFT,
                                                            padx=(8, 0))
 
     def _compare_against(self, monitor, snapshot_path):
         """Scan the directory in background and diff it against a snapshot."""
         def progress_cb(percent):
-            self._thread_status(f"Сканирование… {percent}%")
+            self._thread_status(t("status_scanning", percent=percent))
             self.root.after(0, lambda p=percent:
                            self.status.set_progress(p))
 
         def run():
             try:
-                self._thread_status("Сканирование каталога… 0%")
+                self._thread_status(t("status_scanning", percent=0))
                 self.root.after(0, lambda: self.status.set_progress(0))
                 current_state = monitor.get_directory_state(
                     progress=progress_cb)
@@ -570,9 +721,9 @@ class DirectoryMonitorGUI:
                 saved_name = Path(saved_file).name
             except Exception as e:
                 self.root.after(0, lambda: self.status.set_progress(None))
-                messagebox.showerror("Ошибка",
-                                     f"Не удалось сравнить состояния: {e}")
-                self._thread_status("ошибка")
+                messagebox.showerror(t("err_title"),
+                                     t("err_compare", error=e))
+                self._thread_status(t("status_error"))
                 return
             self.root.after(0, lambda: self.status.set_progress(None))
             label = self._snapshot_label(snapshot_path)
@@ -585,15 +736,15 @@ class DirectoryMonitorGUI:
                           saved_name=None):
         """Render comparison results in the results panel (main thread)."""
         self._clear()
-        self._banner("АНАЛИЗ ИЗМЕНЕНИЙ КАТАЛОГА")
+        self._banner(t("cmp_banner"))
 
         if differences is None:
-            self._log("Недостаточно истории для сравнения.", "dim")
-            self.status.set("сравнение · нет предыдущего состояния")
+            self._log(t("cmp_no_history"), "dim")
+            self.status.set(t("cmp_status_none"))
             return
 
-        labels = {"added": "добавлено", "removed": "удалено",
-                  "modified": "изменено"}
+        labels = {"added": t("cmp_added"), "removed": t("cmp_removed"),
+                  "modified": t("cmp_modified")}
         counts = []
         for key, tag in (("added", "added"),
                          ("removed", "removed"),
@@ -608,15 +759,14 @@ class DirectoryMonitorGUI:
 
         if not any(differences.get(k) for k in
                    ("added", "removed", "modified")):
-            self._log("Изменения не обнаружены.", "dim")
+            self._log(t("cmp_no_changes"), "dim")
 
         if saved_name:
             self._log("")
-            self._log(f"✔ Текущее состояние сохранено в историю: "
-                      f"[{saved_name}]", "added")
+            self._log(t("cmp_saved", name=saved_name), "added")
 
-        suffix = f" · с {source_name}" if source_name else ""
-        self.status.set("сравнение · " + " / ".join(counts) + suffix)
+        suffix = t("cmp_with", source=source_name) if source_name else ""
+        self.status.set(t("cmp_status", counts=" / ".join(counts)) + suffix)
 
     def view_history(self):
         """Show the list of saved scans in the results panel."""
@@ -632,15 +782,15 @@ class DirectoryMonitorGUI:
 
             log_files = monitor.get_log_files()
             self._clear()
-            self._banner("СОХРАНЕННЫЕ СНИМКИ")
+            self._banner(t("hist_banner"))
 
             if note:
                 self._log(note, "added")
                 self._log("")
 
             if not log_files:
-                self._log("История отсутствует.", "dim")
-                self.status.set("история · пусто")
+                self._log(t("hist_empty"), "dim")
+                self.status.set(t("hist_status_empty"))
                 return
 
             for i, log_file in enumerate(reversed(log_files)):
@@ -650,12 +800,10 @@ class DirectoryMonitorGUI:
                 self._register_history_entry(log_file, timestamp, i)
 
             self._log("")
-            self._log("Кликните по снимку, чтобы просмотреть его содержимое.",
-                      "dim")
-            self.status.set(f"история · снимков: {len(log_files)}")
+            self._log(t("hist_hint"), "dim")
+            self.status.set(t("hist_status_count", count=len(log_files)))
         except Exception as e:
-            messagebox.showerror("Ошибка",
-                                 f"Не удалось получить историю: {e}")
+            messagebox.showerror(t("err_title"), t("err_history", error=e))
 
     def _register_history_entry(self, log_file, timestamp, index):
         """Make one history line clickable (opens the snapshot viewer)."""
@@ -707,7 +855,7 @@ class DirectoryMonitorGUI:
                          .replace(".json", ""))
 
             top = tk.Toplevel(self.root)
-            top.title(f"Снимок · {log_file.name}")
+            top.title(t("snapshot_title", name=log_file.name))
             top.geometry("860x560")
             top.minsize(640, 400)
             top.configure(bg=Colors.BG)
@@ -715,9 +863,9 @@ class DirectoryMonitorGUI:
 
             GradientHeader(
                 top,
-                f"СНИМОК · {timestamp}",
-                f"файлов: {len(files)} · суммарный размер: "
-                f"{self._fmt_size(total_size)}",
+                t("snapshot_banner", timestamp=timestamp),
+                t("snapshot_files_total", count=len(files),
+                  size=self._fmt_size(total_size)),
             ).pack(fill=tk.X)
 
             body = tk.Frame(top, bg=Colors.BG)
@@ -746,12 +894,11 @@ class DirectoryMonitorGUI:
                 txt.insert(tk.END, line + "\n", tag)
 
             w("═" * 64, "header")
-            w(f"  Снимок: {timestamp}", "header")
-            w(f"  Файлов: {len(files)} · размер: {self._fmt_size(total_size)}",
+            w(f"  {t('snapshot_line', timestamp=timestamp)}", "header")
+            w(f"  {t('snapshot_files_line', count=len(files), size=self._fmt_size(total_size))}",
               "header")
             if diff is not None:
-                w(f"  Сравнение с предыдущим: +{len(diff['added'])} · "
-                  f"-{len(diff['removed'])} · ~{len(diff['modified'])}",
+                w(f"  {t('snapshot_diff', added=len(diff['added']), removed=len(diff['removed']), modified=len(diff['modified']))}",
                   "header")
             w("═" * 64, "header")
             w("")
@@ -761,7 +908,7 @@ class DirectoryMonitorGUI:
             modified = set(diff["modified"]) if diff else set()
 
             if removed:
-                w(f"УДАЛЕНО ({len(removed)}) · SHA-256:", "removed")
+                w(t("sec_removed", count=len(removed)), "removed")
                 for path in sorted(removed):
                     info = prev_state["files"].get(path, {})
                     w(f"  · {path}  ({self._fmt_size(info.get('size', 0))})  "
@@ -769,7 +916,7 @@ class DirectoryMonitorGUI:
                 w("")
 
             if added:
-                w(f"НОВЫЕ ФАЙЛЫ ({len(added)}) · SHA-256:", "added")
+                w(t("sec_added", count=len(added)), "added")
                 for path in sorted(added):
                     info = files[path]
                     w(f"  · {path}  ({self._fmt_size(info['size'])})  "
@@ -777,7 +924,7 @@ class DirectoryMonitorGUI:
                 w("")
 
             if modified:
-                w(f"ИЗМЕНЁННЫЕ ФАЙЛЫ ({len(modified)}) · SHA-256:", "modified")
+                w(t("sec_modified", count=len(modified)), "modified")
                 for path in sorted(modified):
                     info = files[path]
                     w(f"  · {path}  ({self._fmt_size(info['size'])})  "
@@ -786,20 +933,21 @@ class DirectoryMonitorGUI:
 
             stable = sorted(p for p in files if p not in added | modified)
             if stable:
-                w(f"БЕЗ ИЗМЕНЕНИЙ ({len(stable)}):", "dim")
+                w(t("sec_stable", count=len(stable)), "dim")
                 for path in stable:
                     info = files[path]
                     w(f"  · {path}  ({self._fmt_size(info['size'])})", "dim")
                 w("")
 
             if not any((added, removed, modified, stable)):
-                w("Снимок пуст.", "dim")
+                w(t("snapshot_empty"), "dim")
 
             txt.configure(state=tk.DISABLED)
-            self.status.set(f"снимок · {timestamp} · файлов: {len(files)}")
+            self.status.set(t("snapshot_status", timestamp=timestamp,
+                              count=len(files)))
         except Exception as e:
-            messagebox.showerror("Ошибка",
-                                 f"Не удалось открыть снимок: {e}")
+            messagebox.showerror(t("err_title"),
+                                 t("err_open_snapshot", error=e))
 
     @staticmethod
     def _short_hash(digest, length=16):
@@ -812,21 +960,22 @@ class DirectoryMonitorGUI:
     def _fmt_size(size_bytes):
         """Human-readable file size."""
         size = float(size_bytes)
-        for unit in ("Б", "КБ", "МБ", "ГБ"):
-            if size < 1024 or unit == "ГБ":
-                return f"{size:.0f} {unit}" if unit == "Б" \
+        units = (t("unit_b"), t("unit_kb"), t("unit_mb"), t("unit_gb"))
+        last = len(units) - 1
+        for i, unit in enumerate(units):
+            if size < 1024 or i == last:
+                return f"{size:.0f} {unit}" if i == 0 \
                     else f"{size:.1f} {unit}"
             size /= 1024
-        return f"{size:.1f} ГБ"
+        return f"{size:.1f} {units[-1]}"
 
     def generate_report(self):
         directory_path = self.directory_var.get().strip()
         if not directory_path:
-            messagebox.showerror("Ошибка",
-                                 "Пожалуйста, выберите каталог для мониторинга")
-            self.status.set("ошибка · каталог не выбран")
+            messagebox.showerror(t("err_title"), t("err_no_dir"))
+            self.status.set(t("err_no_dir_status"))
             return
-        self._thread_status("Формирование отчёта…")
+        self._thread_status(t("status_report_building"))
 
         def run():
             try:
@@ -838,11 +987,9 @@ class DirectoryMonitorGUI:
                 if report["snapshots"] == 0:
                     self._thread_ui(lambda: (
                         self._clear(),
-                        self._banner("ОТЧЁТ ОБ ИЗМЕНЕНИЯХ КАТАЛОГА"),
-                        self._log("История отсутствует — сначала нажмите",
-                                  "dim"),
-                        self._log("«⌕ Сканировать каталог».", "dim")))
-                    self._thread_status("отчёт · нет истории")
+                        self._banner(t("report_banner")),
+                        self._log(t("report_no_history"), "dim")))
+                    self._thread_status(t("report_status_none"))
                     return
 
                 # Save the plain-text report next to the snapshots
@@ -853,12 +1000,13 @@ class DirectoryMonitorGUI:
                 report_file.write_text(text, encoding="utf-8")
 
                 self._thread_ui(lambda: self._render_report(report))
-                self._thread_status(f"отчёт · снимков: {report['snapshots']}"
-                                    f" · {report_file.name}")
+                self._thread_status(t("report_status",
+                                      count=report["snapshots"],
+                                      file=report_file.name))
             except Exception as e:
-                messagebox.showerror("Ошибка",
-                                     f"Не удалось сформировать отчёт: {e}")
-                self._thread_status("ошибка")
+                messagebox.showerror(t("err_title"),
+                                     t("err_report", error=e))
+                self._thread_status(t("status_error"))
 
         threading.Thread(target=run, daemon=True).start()
 
@@ -866,60 +1014,65 @@ class DirectoryMonitorGUI:
     def _format_report_text(report):
         """Plain-text version of the report (also saved to file)."""
         lines = [
-            "Отчёт об изменениях каталога",
+            t("report_file_title"),
             "=" * 50,
-            f"Каталог: {report['directory']}",
-            f"Всего снимков: {report['snapshots']}",
+            t("report_file_directory", directory=report["directory"]),
+            t("report_file_snapshots", count=report["snapshots"]),
             "",
         ]
         if report["timeline"]:
             for entry in report["timeline"]:
                 hashes = entry.get("hashes", {})
-                lines.append(f"Изменения на {entry['timestamp']} "
-                             f"({entry['log_file']}):")
-                for label, items in (("Добавлено", entry["added"]),
-                                     ("Удалено", entry["removed"]),
-                                     ("Изменено", entry["modified"])):
+                lines.append(t("report_file_changes_at",
+                              timestamp=entry["timestamp"],
+                              file=entry["log_file"]))
+                for label, items in ((t("report_file_added"), entry["added"]),
+                                     (t("report_file_removed"),
+                                      entry["removed"]),
+                                     (t("report_file_modified"),
+                                      entry["modified"])):
                     if items:
-                        lines.append(f"  {label}: {len(items)} файлов "
-                                     f"(SHA-256)")
+                        lines.append(f"  {t('report_file_count', label=label, count=len(items))}")
                         for path in items:
                             lines.append(f"    - {path}  "
                                          f"[{hashes.get(path, '—')}]")
                 if not any((entry["added"], entry["removed"],
                             entry["modified"])):
-                    lines.append("  Без изменений")
+                    lines.append(f"  {t('report_file_no_changes')}")
                 lines.append("")
         else:
-            lines.append("Нет данных для сравнения (всего один снимок)")
+            lines.append(t("report_file_no_data"))
             lines.append("")
-        lines.append("Итого:")
-        lines.append(f"  Уникальных файлов: {report['unique_files']}")
-        lines.append(f"  В среднем на снимок: {report['avg_files']:.1f}")
+        avg_str = f"{report['avg_files']:.1f}"
+        lines.append(t("report_file_total"))
+        lines.append(f"  {t('report_file_unique', count=report['unique_files'])}")
+        lines.append(f"  {t('report_file_avg', avg=avg_str)}")
         return "\n".join(lines)
 
     def _render_report(self, report):
         """Show the report in the output panel with color coding."""
         self._clear()
-        self._banner("ОТЧЁТ ОБ ИЗМЕНЕНИЯХ КАТАЛОГА")
-        self._log(f"Каталог: {report['directory']}", "dim")
-        self._log(f"Снимков: {report['snapshots']} · "
-                  f"уникальных файлов: {report['unique_files']} · "
-                  f"в среднем на снимок: {report['avg_files']:.1f}", "dim")
+        self._banner(t("report_banner"))
+        self._log(t("report_file_directory", directory=report["directory"]),
+                  "dim")
+        self._log(t("report_summary", snapshots=report["snapshots"],
+                    unique=report["unique_files"],
+                    avg=f"{report['avg_files']:.1f}"), "dim")
         self._log("")
 
         if not report["timeline"]:
-            self._log("Нет данных для сравнения — сохранён всего один снимок.",
-                      "dim")
+            self._log(t("report_file_no_data"), "dim")
             return
 
         for entry in report["timeline"]:
             hashes = entry.get("hashes", {})
             self._log(f"◈ {entry['timestamp']}  ({entry['log_file']})",
                       "header")
-            sections = (("ДОБАВЛЕНО", "added", entry["added"]),
-                        ("УДАЛЕНО", "removed", entry["removed"]),
-                        ("ИЗМЕНЕНО", "modified", entry["modified"]))
+            sections = ((t("report_file_added"), "added", entry["added"]),
+                        (t("report_file_removed"), "removed",
+                         entry["removed"]),
+                        (t("report_file_modified"), "modified",
+                         entry["modified"]))
             for label, tag, items in sections:
                 if items:
                     self._log(f"  {label} ({len(items)}) · SHA-256:", tag)
@@ -929,12 +1082,11 @@ class DirectoryMonitorGUI:
                         self._log(f"    · {file_path}  [{short}]", tag)
             if not any((entry["added"], entry["removed"],
                         entry["modified"])):
-                self._log("  Без изменений", "dim")
+                self._log(f"  {t('report_file_no_changes')}", "dim")
             self._log("")
 
-        self._log(f"ИТОГО: уникальных файлов — {report['unique_files']}; "
-                  f"в среднем на снимок — {report['avg_files']:.1f} файлов.",
-                  "header")
+        self._log(t("report_total_line", unique=report["unique_files"],
+                    avg=f"{report['avg_files']:.1f}"), "header")
 
     # ------------------------------------------------------------------ thread utils
     def _thread_status(self, text):
