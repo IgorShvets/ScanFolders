@@ -53,18 +53,18 @@
 
 ## Запуск
 
-### Готовые бинарные файлы (релиз v1.0.0)
-В [релизе](https://github.com/IgorShvets/ScanFolders/releases/tag/v1.0.0)
+### Готовые бинарные файлы (релиз v1.0.1)
+В [релизе](https://github.com/IgorShvets/ScanFolders/releases/tag/v1.0.1)
 выложены файлы — скачайте нужный:
 
 | Файл | Что это |
 |---|---|
-| `DirectoryMonitor-v1.0.0.exe` | 🖥 Windows, графический интерфейс — просто запустить, окно откроется |
-| `DirectoryMonitor-Console-v1.0.0.exe` | ⌨️ Windows, консольный режим — запустить, ввести каталог и работать через меню |
-| `DirectoryMonitor-v1.0.0-linux-x86_64` | 🖥 Linux (x86_64), графический интерфейс |
-| `DirectoryMonitor-Console-v1.0.0-linux-x86_64` | ⌨️ Linux (x86_64), консольный режим |
-| `DirectoryMonitor-v1.0.0-macos-arm64` | 🖥 macOS (Apple Silicon M1/M2/M3/M4), графический интерфейс |
-| `DirectoryMonitor-Console-v1.0.0-macos-arm64` | ⌨️ macOS (Apple Silicon M1/M2/M3/M4), консольный режим |
+| `DirectoryMonitor-v1.0.1.exe` | 🖥 Windows, графический интерфейс — просто запустить, окно откроется |
+| `DirectoryMonitor-Console-v1.0.1.exe` | ⌨️ Windows, консольный режим — запустить, ввести каталог и работать через меню |
+| `DirectoryMonitor-v1.0.1-linux-x86_64` | 🖥 Linux (x86_64), графический интерфейс |
+| `DirectoryMonitor-Console-v1.0.1-linux-x86_64` | ⌨️ Linux (x86_64), консольный режим |
+| `DirectoryMonitor-v1.0.1-macos-arm64` | 🖥 macOS (Apple Silicon M1/M2/M3/M4), графический интерфейс |
+| `DirectoryMonitor-Console-v1.0.1-macos-arm64` | ⌨️ macOS (Apple Silicon M1/M2/M3/M4), консольный режим |
 
 Все файлы — standalone: Python установлен не нужен. На Linux перед
 запуском выполните `chmod +x имя_файла`. Снимки и отчёты хранятся
@@ -259,19 +259,19 @@ and detailed reports.
 
 ## Usage
 
-### Ready-made binaries (release v1.0.0)
+### Ready-made binaries (release v1.0.1)
 Files are attached to the
-[release](https://github.com/IgorShvets/ScanFolders/releases/tag/v1.0.0)
+[release](https://github.com/IgorShvets/ScanFolders/releases/tag/v1.0.1)
 — download the one you need:
 
 | File | What it is |
 |---|---|
-| `DirectoryMonitor-v1.0.0.exe` | 🖥 Windows, graphical interface — just run it, the window opens |
-| `DirectoryMonitor-Console-v1.0.0.exe` | ⌨️ Windows, console mode — run it, enter a directory and use the menu |
-| `DirectoryMonitor-v1.0.0-linux-x86_64` | 🖥 Linux (x86_64), graphical interface |
-| `DirectoryMonitor-Console-v1.0.0-linux-x86_64` | ⌨️ Linux (x86_64), console mode |
-| `DirectoryMonitor-v1.0.0-macos-arm64` | 🖥 macOS (Apple Silicon M1/M2/M3/M4), graphical interface |
-| `DirectoryMonitor-Console-v1.0.0-macos-arm64` | ⌨️ macOS (Apple Silicon M1/M2/M3/M4), console mode |
+| `DirectoryMonitor-v1.0.1.exe` | 🖥 Windows, graphical interface — just run it, the window opens |
+| `DirectoryMonitor-Console-v1.0.1.exe` | ⌨️ Windows, console mode — run it, enter a directory and use the menu |
+| `DirectoryMonitor-v1.0.1-linux-x86_64` | 🖥 Linux (x86_64), graphical interface |
+| `DirectoryMonitor-Console-v1.0.1-linux-x86_64` | ⌨️ Linux (x86_64), console mode |
+| `DirectoryMonitor-v1.0.1-macos-arm64` | 🖥 macOS (Apple Silicon M1/M2/M3/M4), graphical interface |
+| `DirectoryMonitor-Console-v1.0.1-macos-arm64` | ⌨️ macOS (Apple Silicon M1/M2/M3/M4), console mode |
 
 All files are standalone: no Python installation required. On Linux,
 run `chmod +x filename` before launching. Snapshots and reports are
