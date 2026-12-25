@@ -1,0 +1,5 @@
+{
+    "monitor_directory": ".",
+    "logs_directory": "monitor_logs",
+    "hash_algorithm": "sha256"
+}

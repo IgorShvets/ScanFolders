@@ -1,0 +1,14 @@
+# Directory Monitor logs
+monitor_logs/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# System files
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.temp
