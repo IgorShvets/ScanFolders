@@ -50,13 +50,27 @@ python run_gui.py
 ```bash
 python file_monitor.py
 ```
-Интерактивное меню: сохранить состояние, сравнить с предыдущим,
-история, выход.
+Программа спросит каталог для мониторинга (Enter — текущий).
+Затем откроется интерактивное меню:
+
+1. **Сохранить текущее состояние** — снимок со списком всех файлов,
+   их размером, временем изменения и SHA-256 хеш-суммой каждого файла;
+2. **Сравнить с предыдущим** — покажет, какие файлы добавлены,
+   удалены или изменены;
+3. **История** — список всех снимков с временными метками;
+4. **Выход**.
+
+Глубина хранения (`max_history`) действует и в консольном режиме —
+старые снимки удаляются автоматически. Сообщения консольного режима
+пока всегда на английском (многоязычность относится к GUI).
 
 ### Автоматическое наблюдение
 ```bash
 python auto_monitor.py <каталог> [интервал_в_секундах]
 ```
+Сканирует каталог сразу при запуске, затем повторяет через указанны
+интервал (по умолчанию 300 секунд), пока не прервёшь (Ctrl+C).
+
 Пример — проверка каждые 5 минут:
 ```bash
 python auto_monitor.py "C:\Users\starr\YandexDisk" 300
@@ -197,12 +211,27 @@ python run_gui.py
 ```bash
 python file_monitor.py
 ```
-Interactive menu: save state, compare with previous, history, exit.
+The program asks for the directory to monitor (Enter — current one),
+then shows an interactive menu:
+
+1. **Save current state** — a snapshot with every file, its size,
+   modification time and SHA-256 checksum;
+2. **Compare with previous state** — shows added / removed / modified
+   files;
+3. **List history** — all snapshots with timestamps;
+4. **Exit**.
+
+The retention depth (`max_history`) applies to console mode too —
+old snapshots are pruned automatically. Console messages are always
+in English (multi-language UI applies to the GUI).
 
 ### Automatic monitoring
 ```bash
 python auto_monitor.py <folder> [interval_seconds]
 ```
+Scans the directory immediately at startup, then repeats at the given
+interval (300 seconds by default) until interrupted (Ctrl+C).
+
 Example — check every 5 minutes:
 ```bash
 python auto_monitor.py "C:\Users\starr\YandexDisk" 300
