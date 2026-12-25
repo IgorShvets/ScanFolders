@@ -39,17 +39,20 @@
 
 ## Запуск
 
-### Готовые .exe файлы (релиз v1.0.0)
+### Готовые бинарные файлы (релиз v1.0.0)
 В [релизе](https://github.com/IgorShvets/ScanFolders/releases/tag/v1.0.0)
-выложены два файла — скачайте нужный:
+выложены файлы — скачайте нужный:
 
 | Файл | Что это |
 |---|---|
-| `DirectoryMonitor-v1.0.0.exe` | 🖥 графический интерфейс — просто запустить, окно откроется |
-| `DirectoryMonitor-Console-v1.0.0.exe` | ⌨️ консольный режим — запустить, ввести каталог и работать через меню |
+| `DirectoryMonitor-v1.0.0.exe` | 🖥 Windows, графический интерфейс — просто запустить, окно откроется |
+| `DirectoryMonitor-Console-v1.0.0.exe` | ⌨️ Windows, консольный режим — запустить, ввести каталог и работать через меню |
+| `DirectoryMonitor-v1.0.0-linux-x86_64` | 🖥 Linux (x86_64), графический интерфейс |
+| `DirectoryMonitor-Console-v1.0.0-linux-x86_64` | ⌨️ Linux (x86_64), консольный режим |
 
-Оба файла — standalone: Python установлен не нужен. Снимки и отчёты
-хранятся в папке `monitor_logs` рядом с мониторимым каталогом.
+Все файлы — standalone: Python установлен не нужен. На Linux перед
+запуском выполните `chmod +x имя_файла`. Снимки и отчёты хранятся
+в папке `monitor_logs` рядом с мониторимым каталогом.
 
 ### Графический интерфейс (из исходников)
 ```bash
@@ -212,19 +215,21 @@ and detailed reports.
 
 ## Usage
 
-### Ready-made .exe files (release v1.0.0)
-Two files are attached to the
+### Ready-made binaries (release v1.0.0)
+Files are attached to the
 [release](https://github.com/IgorShvets/ScanFolders/releases/tag/v1.0.0)
 — download the one you need:
 
 | File | What it is |
 |---|---|
-| `DirectoryMonitor-v1.0.0.exe` | 🖥 graphical interface — just run it, the window opens |
-| `DirectoryMonitor-Console-v1.0.0.exe` | ⌨️ console mode — run it, enter a directory and use the menu |
+| `DirectoryMonitor-v1.0.0.exe` | 🖥 Windows, graphical interface — just run it, the window opens |
+| `DirectoryMonitor-Console-v1.0.0.exe` | ⌨️ Windows, console mode — run it, enter a directory and use the menu |
+| `DirectoryMonitor-v1.0.0-linux-x86_64` | 🖥 Linux (x86_64), graphical interface |
+| `DirectoryMonitor-Console-v1.0.0-linux-x86_64` | ⌨️ Linux (x86_64), console mode |
 
-Both files are standalone: no Python installation required. Snapshots
-and reports are stored in the `monitor_logs` folder next to the
-monitored directory.
+All files are standalone: no Python installation required. On Linux,
+run `chmod +x filename` before launching. Snapshots and reports are
+stored in the `monitor_logs` folder next to the monitored directory.
 
 ### Graphical interface (from source)
 ```bash

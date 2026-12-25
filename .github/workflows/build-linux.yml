@@ -39,13 +39,13 @@ jobs:
       - name: Rename artifacts
         run: |
           mkdir -p artifacts
-          cp dist_console/DirectoryMonitor-Console artifacts/DirectoryMonitor-Console-v${{ github.ref_name }}-linux-x86_64
-          cp dist_gui/DirectoryMonitor artifacts/DirectoryMonitor-v${{ github.ref_name }}-linux-x86_64
+          cp dist_console/DirectoryMonitor-Console artifacts/DirectoryMonitor-Console-${{ github.ref_name }}-linux-x86_64
+          cp dist_gui/DirectoryMonitor artifacts/DirectoryMonitor-${{ github.ref_name }}-linux-x86_64
 
       - name: Upload to release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
           files: |
-            artifacts/DirectoryMonitor-Console-v${{ github.ref_name }}-linux-x86_64
-            artifacts/DirectoryMonitor-v${{ github.ref_name }}-linux-x86_64
+            artifacts/DirectoryMonitor-Console-${{ github.ref_name }}-linux-x86_64
+            artifacts/DirectoryMonitor-${{ github.ref_name }}-linux-x86_64
