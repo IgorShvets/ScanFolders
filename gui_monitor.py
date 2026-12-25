@@ -437,7 +437,7 @@ class DirectoryMonitorGUI:
         win = tk.Toplevel(self.root)
         win.title(t("settings_title"))
         win.configure(bg=Colors.BG)
-        win.geometry("560x420")
+        win.geometry("560x520")
         win.resizable(False, False)
         win.transient(self.root)
         win.grab_set()
@@ -524,10 +524,30 @@ class DirectoryMonitorGUI:
                                     activeforeground=Colors.BG)
         lang_menu.grid(row=7, column=0, sticky="w")
 
+        tk.Label(frame, text=t("settings_depth"), font=F_SUB, bg=Colors.BG,
+                 fg=Colors.ACCENT_2, anchor="w").grid(
+            row=8, column=0, sticky="w", pady=(12, 4))
+
+        depth_var = tk.StringVar(value=str(cfg.get("max_history", 100)))
+        depth_spin = tk.Spinbox(frame, from_=1, to=1000000, increment=1,
+                                textvariable=depth_var, font=F_MONO,
+                                width=10, bg=Colors.PANEL_2, fg=Colors.TEXT,
+                                insertbackground=Colors.ACCENT,
+                                relief="flat", highlightthickness=1,
+                                highlightbackground=Colors.BORDER,
+                                highlightcolor=Colors.ACCENT,
+                                buttonbackground=Colors.PANEL_3)
+        depth_spin.grid(row=9, column=0, sticky="w", ipady=4)
+
+        tk.Label(frame, text=t("settings_depth_hint"), font=F_SUB,
+                 bg=Colors.BG, fg=Colors.TEXT_DIM, anchor="w",
+                 justify=tk.LEFT).grid(row=10, column=0, columnspan=2,
+                                      sticky="w", pady=(4, 0))
+
         tk.Label(frame, text=t("settings_note"),
                  font=F_SUB, bg=Colors.BG, fg=Colors.TEXT_DIM,
                  anchor="w", justify=tk.LEFT).grid(
-            row=8, column=0, columnspan=2, sticky="w", pady=(10, 0))
+            row=11, column=0, columnspan=2, sticky="w", pady=(10, 0))
 
         btns = tk.Frame(win, bg=Colors.BG)
         btns.pack(fill=tk.X, padx=18, pady=(0, 14))
@@ -543,6 +563,12 @@ class DirectoryMonitorGUI:
             code_to_native = {NATIVE_NAMES[c]: c for c in LANG_CODES}
             lang_code = code_to_native.get(lang_var.get(), "ru")
             cfg["language"] = lang_code
+            try:
+                depth = max(1, int(depth_var.get().strip()))
+            except ValueError:
+                messagebox.showerror(t("err_title"), t("err_depth_invalid"))
+                return
+            cfg["max_history"] = depth
             try:
                 self._save_config(cfg)
             except OSError as exc:
@@ -565,6 +591,13 @@ class DirectoryMonitorGUI:
             if lang_changed:
                 note += t("status_lang_saved",
                           name=NATIVE_NAMES[lang_code])
+            depth_removed = 0
+            if self.monitor is not None:
+                self.monitor.max_history = depth
+                depth_removed = self.monitor.prune_history()
+            if depth_removed:
+                note += " · " + t("status_pruned", n=depth_removed)
+                self._render_history(note=t("status_pruned", n=depth_removed))
             self.status.set(note)
             self._log("⚙ " + note, "added")
 

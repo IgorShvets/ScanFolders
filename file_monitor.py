@@ -7,14 +7,20 @@ from pathlib import Path
 class DirectoryMonitor:
     def __init__(self, directory_path=None):
         # Load configuration
+        max_history = 100
         try:
             with open('config.json') as f:
                 config = json.load(f)
             default_dir = config.get('default_directory', '.')
             log_dir = config.get('log_directory', 'monitor_logs')
+            max_history = config.get('max_history', 100)
         except FileNotFoundError:
             default_dir = '.'
             log_dir = 'monitor_logs'
+        try:
+            self.max_history = max(1, int(max_history))
+        except (TypeError, ValueError):
+            self.max_history = 100
         
         if directory_path is None:
             directory_path = default_dir
@@ -71,6 +77,26 @@ class DirectoryMonitor:
         state = self.get_directory_state(progress=progress)
         return self.save_state_object(state)
 
+    def prune_history(self):
+        """Delete oldest snapshot files beyond max_history. Returns count removed."""
+        try:
+            limit = max(1, int(self.max_history))
+        except (TypeError, ValueError):
+            limit = 100
+        snapshots = sorted(self.log_directory.glob("state_*.json"))
+        excess = len(snapshots) - limit
+        removed = 0
+        if excess > 0:
+            for old_file in snapshots[:excess]:
+                try:
+                    old_file.unlink()
+                    removed += 1
+                except OSError as e:
+                    print(f"Error removing old snapshot {old_file}: {e}")
+        if removed:
+            print(f"Pruned {removed} old snapshot(s); keeping newest {limit}")
+        return removed
+
     def save_state_object(self, state):
         """Write an already-computed state dict to a timestamped log file."""
         timestamp = datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
@@ -79,6 +105,7 @@ class DirectoryMonitor:
         with open(log_file, 'w') as f:
             json.dump(state, f, indent=2)
         
+        self.prune_history()
         print(f"State saved to {log_file}")
         return str(log_file)
     

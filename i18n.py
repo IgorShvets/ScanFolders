@@ -268,14 +268,41 @@ TRANS = {
         "es": "IDIOMA DE LA INTERFAZ",
         "zh": "界面语言",
     },
+    "settings_depth": {
+        "ru": "ГЛУБИНА ХРАНЕНИЯ ОТЧЁТОВ",
+        "en": "REPORT STORAGE DEPTH",
+        "es": "PROFUNDIDAD DE ALMACENAMIENTO",
+        "zh": "报告存储深度",
+    },
+    "settings_depth_hint": {
+        "ru": "Сколько снимков хранить в истории. После этого количества\n"
+              "самые старые будут удаляться автоматически.",
+        "en": "How many snapshots to keep in history. Older ones are\n"
+              "deleted automatically beyond this count.",
+        "es": "Cuántas instantáneas guardar en el historial. Las más\n"
+              "antiguas se eliminan automáticamente al superarlo.",
+        "zh": "历史记录中保留的快照数量。\n超过此数量后最旧的将被自动删除。",
+    },
+    "err_depth_invalid": {
+        "ru": "Глубина хранения должна быть целым числом (1 и больше).",
+        "en": "Storage depth must be an integer (1 or more).",
+        "es": "La profundidad debe ser un número entero (1 o más).",
+        "zh": "存储深度必须是整数（1 或更大）。",
+    },
+    "status_pruned": {
+        "ru": "🧹 Удалено старых снимков: {n}",
+        "en": "🧹 Old snapshots removed: {n}",
+        "es": "🧹 Instantáneas antiguas eliminadas: {n}",
+        "zh": "🧹 已删除旧快照：{n}",
+    },
     "settings_note": {
-        "ru": "Тема и язык применяются сразу после сохранения.\n"
+        "ru": "Тема, язык и глубина хранения применяются сразу.\n"
               "Каталог по умолчанию подставляется при запуске.",
-        "en": "Theme and language are applied immediately after saving.\n"
+        "en": "Theme, language and storage depth apply immediately.\n"
               "The default directory is pre-filled at startup.",
-        "es": "El tema y el idioma se aplican inmediatamente al guardar.\n"
+        "es": "El tema, el idioma y la profundidad se aplican de inmediato.\n"
               "El directorio predeterminado se completa al iniciar.",
-        "zh": "主题和语言在保存后立即生效。\n默认目录在启动时自动填入。",
+        "zh": "主题、语言和存储深度立即生效。\n默认目录在启动时自动填入。",
     },
     # ------------------------------------------------ comparison
     "info_compare": {

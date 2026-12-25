@@ -1,6 +1,7 @@
 {
     "default_directory": ".",
     "log_directory": "monitor_logs",
-    "theme": "Чёрное зеркало",
-    "language": "ru"
+    "theme": "Белая",
+    "language": "ru",
+    "max_history": 100
 }
