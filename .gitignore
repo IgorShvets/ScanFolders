@@ -18,6 +18,12 @@ Thumbs.db
 
 tok.txt
 
+# Тестовый каталог и вспомогательные скрипты съёмки (не для репозитория)
+test_data/
+shot_driver.py
+capture.ps1
+make_test_data.py
+
 # PyInstaller build artifacts
 build/
 dist/

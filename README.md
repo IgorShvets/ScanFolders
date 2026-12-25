@@ -6,6 +6,14 @@
 
 Только стандартная библиотека Python — никаких внешних зависимостей.
 
+## Скриншоты / Screenshots
+
+| | |
+|---|---|
+| ![Главное окно](screenshots/main_window_scan_folder.bmp)<br>**Главное окно** · светлая тема / **Main window** · light theme | ![Настройки](screenshots/option_window.png)<br>**Настройки**: каталог, тема, язык, глубина истории / **Settings**: directory, theme, language, history depth |
+| ![История](screenshots/main_window_history.png)<br>**История сканирований** (кликабельно) / **Scan history** (clickable) | ![Сравнение](screenshots/main_window_compare.png)<br>**Выбор снимка для сравнения** / **Snapshot picker for comparison** |
+| ![Отчёт](screenshots/main_window_report.png)<br>**Отчёт**: хронология изменений / **Report**: change timeline | |
+
 ## Возможности
 
 ### GUI
