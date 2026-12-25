@@ -49,10 +49,17 @@
 | `DirectoryMonitor-Console-v1.0.0.exe` | ⌨️ Windows, консольный режим — запустить, ввести каталог и работать через меню |
 | `DirectoryMonitor-v1.0.0-linux-x86_64` | 🖥 Linux (x86_64), графический интерфейс |
 | `DirectoryMonitor-Console-v1.0.0-linux-x86_64` | ⌨️ Linux (x86_64), консольный режим |
+| `DirectoryMonitor-v1.0.0-macos-arm64` | 🖥 macOS (Apple Silicon M1/M2/M3/M4), графический интерфейс |
+| `DirectoryMonitor-Console-v1.0.0-macos-arm64` | ⌨️ macOS (Apple Silicon M1/M2/M3/M4), консольный режим |
 
 Все файлы — standalone: Python установлен не нужен. На Linux перед
 запуском выполните `chmod +x имя_файла`. Снимки и отчёты хранятся
 в папке `monitor_logs` рядом с мониторимым каталогом.
+
+> **macOS и Gatekeeper:** файлы не подписаны сертификатом Apple, поэтому
+> при первом запуске macOS может показать «неизвестный разработчик».
+> Нажмите по файлу правой кнопкой → **Открыть** → **Открыть** ещё раз,
+> либо выполните в Терминале: `xattr -d com.apple.quarantine путь_к_файлу`.
 
 ### Графический интерфейс (из исходников)
 ```bash
@@ -226,10 +233,17 @@ Files are attached to the
 | `DirectoryMonitor-Console-v1.0.0.exe` | ⌨️ Windows, console mode — run it, enter a directory and use the menu |
 | `DirectoryMonitor-v1.0.0-linux-x86_64` | 🖥 Linux (x86_64), graphical interface |
 | `DirectoryMonitor-Console-v1.0.0-linux-x86_64` | ⌨️ Linux (x86_64), console mode |
+| `DirectoryMonitor-v1.0.0-macos-arm64` | 🖥 macOS (Apple Silicon M1/M2/M3/M4), graphical interface |
+| `DirectoryMonitor-Console-v1.0.0-macos-arm64` | ⌨️ macOS (Apple Silicon M1/M2/M3/M4), console mode |
 
 All files are standalone: no Python installation required. On Linux,
 run `chmod +x filename` before launching. Snapshots and reports are
 stored in the `monitor_logs` folder next to the monitored directory.
+
+> **macOS and Gatekeeper:** the binaries are not signed with an Apple
+> certificate, so on first launch macOS may say “unknown developer”.
+> Right-click the file → **Open** → **Open** again, or run in Terminal:
+> `xattr -d com.apple.quarantine /path/to/file`.
 
 ### Graphical interface (from source)
 ```bash
