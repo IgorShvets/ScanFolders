@@ -1,0 +1,51 @@
+name: Build Linux binaries
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Python and Tkinter
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-tk python3-pip
+
+      - name: Install PyInstaller
+        run: python3 -m pip install --break-system-packages pyinstaller
+
+      - name: Build console binary
+        run: |
+          python3 -m PyInstaller --onefile --console \
+            --name DirectoryMonitor-Console \
+            --distpath dist_console --workpath build_console --specpath build_console \
+            file_monitor.py
+
+      - name: Build GUI binary
+        run: |
+          python3 -m PyInstaller --onefile --windowed \
+            --name DirectoryMonitor \
+            --distpath dist_gui --workpath build_gui --specpath build_gui \
+            gui_monitor.py
+
+      - name: Rename artifacts
+        run: |
+          mkdir -p artifacts
+          cp dist_console/DirectoryMonitor-Console artifacts/DirectoryMonitor-Console-v${{ github.ref_name }}-linux-x86_64
+          cp dist_gui/DirectoryMonitor artifacts/DirectoryMonitor-v${{ github.ref_name }}-linux-x86_64
+
+      - name: Upload to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: |
+            artifacts/DirectoryMonitor-Console-v${{ github.ref_name }}-linux-x86_64
+            artifacts/DirectoryMonitor-v${{ github.ref_name }}-linux-x86_64
