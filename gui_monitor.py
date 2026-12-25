@@ -422,6 +422,7 @@ class DirectoryMonitorGUI:
         dir_text = self.directory_var.get()
         for child in self.root.winfo_children():
             child.destroy()
+        self.root.configure(bg=Colors.BG)
         self._configure_ttk()
         self._build_layout()
         self.directory_var.set(dir_text)
